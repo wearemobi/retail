@@ -14,9 +14,9 @@ describe("DeviceSettingsDialog (SPEC-WRTL7)", () => {
   afterEach(() => cleanup());
 
   it("defaults to M001 when no config exists", () => {
-    expect(getEmissionPoint("tenant_test")).toBe("M001");
+    expect(getEmissionPoint("tenant_test")).toBe("P001");
     render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
-    expect(screen.getByLabelText(/Punto de emisión/i)).toHaveValue("M001");
+    expect(screen.getByLabelText(/Punto de emisión/i)).toHaveValue("P001");
   });
 
   it("persists a valid emission point per tenant", () => {
@@ -30,7 +30,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL7)", () => {
   });
 
   it("blocks changes when a shift is open", () => {
-    setEmissionPoint("tenant_test", "M001");
+    setEmissionPoint("tenant_test", "P001");
     const onSaved = vi.fn();
     render(
       <DeviceSettingsDialog

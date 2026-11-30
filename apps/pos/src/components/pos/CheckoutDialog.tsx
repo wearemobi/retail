@@ -34,7 +34,7 @@ import {
   toScaled,
 } from "../../lib/quantity";
 import type { CartItem } from "../../store/cart.store";
-import { useAuthStore } from "../../store/auth";
+import { useAuthStore, storedBusinessId } from "../../store/auth";
 import CustomerSelector from "./CustomerSelector";
 import ThermalReceiptPrint, { type ThermalPaperWidth } from "./ThermalReceiptPrint";
 
@@ -120,6 +120,10 @@ export default function CheckoutDialog({
   const [receiptWidth, setReceiptWidth] = useState<ThermalPaperWidth>("80mm");
   const operatorName = useAuthStore((s) => s.operatorName);
   const emissionPoint = getCurrentEmissionPoint();
+  const authBusinessId = useAuthStore((s) => s.businessId ?? "");
+  const resolvedStoredBusinessId =
+    typeof storedBusinessId === "function" ? storedBusinessId(resolveTenantId()) : "";
+  const businessId = (authBusinessId || resolvedStoredBusinessId || "").trim();
 
   const openOrderId = activeOrder?.id;
 
@@ -279,7 +283,7 @@ export default function CheckoutDialog({
       }
 
       const body: CheckoutRequest = {
-        warehouse_id: WAREHOUSE_ID,
+        ...(businessId ? { business_id: businessId } : { warehouse_id: WAREHOUSE_ID }),
         emission_point: emissionPoint,
         payment_method: paymentMethod,
         document_type: documentType,

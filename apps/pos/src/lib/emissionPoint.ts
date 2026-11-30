@@ -1,4 +1,4 @@
-export const DEFAULT_EMISSION_POINT = "M001";
+export const DEFAULT_EMISSION_POINT = "P001";
 export const EMISSION_POINT_PATTERN = /^[A-Z0-9]{4}$/;
 
 function storageKey(tenantId: string): string {
@@ -11,6 +11,29 @@ function normalize(value: string): string {
 
 export function isValidEmissionPoint(value: string): boolean {
   return EMISSION_POINT_PATTERN.test(normalize(value));
+}
+
+export function readUrlEmissionPoint(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = new URLSearchParams(window.location.search).get("ep") ?? "";
+    const normalized = normalize(raw);
+    return isValidEmissionPoint(normalized) ? normalized : "";
+  } catch {
+    return "";
+  }
+}
+
+export function syncUrlEmissionPoint(tenantId: string): string {
+  const fromUrl = readUrlEmissionPoint();
+  if (fromUrl && tenantId) {
+    try {
+      return setEmissionPoint(tenantId, fromUrl);
+    } catch {
+      // restricted storage or invalid: fall back to stored/default
+    }
+  }
+  return getEmissionPoint(tenantId);
 }
 
 export function getEmissionPoint(tenantId: string): string {
