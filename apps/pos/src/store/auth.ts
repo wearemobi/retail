@@ -1,4 +1,5 @@
-import { createAuthStore, type OperatorSession } from "@retail/common";
+import { createAuthStore, resolveTenantId as commonResolveTenantId, type OperatorSession } from "@retail/common";
+import { syncUrlEmissionPoint } from "../lib/emissionPoint";
 
 export type { OperatorSession };
 
@@ -56,6 +57,15 @@ export function storedBusinessId(tenantId: string): string {
   } catch {
     return "";
   }
+}
+
+// SPEC-WRTL10: capture ?ep= from the satellite QR and sync it to storage as soon
+// as the tenant is resolved, so getCurrentEmissionPoint() reflects the QR point
+// before PosHeader / ShiftDrawerDialog / CheckoutDialog mount.
+try {
+  syncUrlEmissionPoint(commonResolveTenantId("ware-pos.tenant"));
+} catch {
+  // restricted environment: fall back to stored/default emission point
 }
 
 export const useAuthStore = baseStore as unknown as {

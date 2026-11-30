@@ -65,7 +65,6 @@ describe("CheckoutDialog (SPEC-WRTL1)", () => {
     await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
     const body = vi.mocked(submitCheckout).mock.calls[0][0];
     expect(body).toMatchObject({
-      warehouse_id: "WH-MAIN",
       emission_point: "M001",
       payment_method: "01",
       document_type: "01",

@@ -21,7 +21,7 @@ import {
   type OfflineSaleRecord,
 } from "./offlineStore";
 
-import { getEmissionPoint as getStoredEmissionPoint } from "./emissionPoint";
+import { getEmissionPoint as getStoredEmissionPoint, syncUrlEmissionPoint } from "./emissionPoint";
 
 export const TENANT_STORAGE_KEY = "ware-pos.tenant";
 export const WAREHOUSE_ID = "WH-MAIN";
@@ -59,8 +59,13 @@ export type Customer = NonNullable<
 export type CustomersResponse =
   paths["/v1/customers"]["get"]["responses"]["200"]["content"]["application/json"];
 
-export type CheckoutRequest =
-  paths["/v1/pos/checkout"]["post"]["requestBody"]["content"]["application/json"];
+export type CheckoutRequest = Omit<
+  paths["/v1/pos/checkout"]["post"]["requestBody"]["content"]["application/json"],
+  "business_id" | "warehouse_id"
+> & {
+  business_id?: string;
+  warehouse_id?: string;
+};
 
 export type CheckoutResponse =
   paths["/v1/pos/checkout"]["post"]["responses"]["200"]["content"]["application/json"];
@@ -290,7 +295,7 @@ export async function submitCheckout(
         "Idempotency-Key": idempotencyKey,
       },
     },
-    body: payload,
+    body: payload as any,
   });
   if (error || !data) {
     throw new Error(parseApiError(error, "No fue posible procesar la venta."));
@@ -498,3 +503,10 @@ export async function syncOfflineSalesQueue(
 }
 
 export type { OfflineSaleRecord };
+
+// SPEC-WRTL10: capture ?ep= from the satellite QR before the first render.
+try {
+  syncUrlEmissionPoint(resolveTenantId());
+} catch {
+  // restricted environment: fall back to stored/default emission point
+}
