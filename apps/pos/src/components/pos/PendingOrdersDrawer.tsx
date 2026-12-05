@@ -219,7 +219,6 @@ export default function PendingOrdersDrawer({
               const id = order.id ?? "";
               const expanded = expandedId === id;
               const items = itemsByOrder[id];
-              const channel = order.source_channel ?? "POS";
               return (
                 <div
                   key={id}
@@ -238,12 +237,6 @@ export default function PendingOrdersDrawer({
                       <span className="font-mono text-sm font-bold">
                         {formatScaledMoney(order.total_amount ?? 0)}
                       </span>
-                      <Badge
-                        variant={CHANNEL_VARIANTS[channel] ?? "outline"}
-                        className="text-[10px]"
-                      >
-                        {CHANNEL_LABELS[channel] ?? channel}
-                      </Badge>
                     </div>
                   </div>
 

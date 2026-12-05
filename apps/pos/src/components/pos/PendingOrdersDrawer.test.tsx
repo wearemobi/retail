@@ -120,14 +120,13 @@ describe("PendingOrdersDrawer (SPEC-WRTL2)", () => {
 
   afterEach(() => cleanup());
 
-  it("lists pending Tienda orders with channel badges and customer", () => {
+  it("lists pending Tienda orders with customer and total", () => {
     renderDrawer();
 
     expect(screen.getByText("#ORD-108")).toBeInTheDocument();
     expect(screen.getByText("María López")).toBeInTheDocument();
-    expect(screen.getByText("WhatsApp")).toBeInTheDocument();
     expect(screen.getByText("#ORD-109")).toBeInTheDocument();
-    expect(screen.getByText("Instagram")).toBeInTheDocument();
+    expect(screen.getByText("Carlos Ruiz")).toBeInTheDocument();
   });
 
   it("hides cancelled orders", () => {
