@@ -330,7 +330,7 @@ export default function CheckoutDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+      <div className="min-w-0 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <h2 className="text-base font-bold">{orderMode ? "Cobrar orden" : "Cobrar venta"}</h2>
@@ -349,7 +349,7 @@ export default function CheckoutDialog({
         </div>
 
         {success ? (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-w-0 flex min-h-0 flex-1 flex-col">
             <PaymentReceipt
               summary={success.summary}
               title={success.contingency ? "Venta en contingencia" : orderMode ? "Orden liquidada" : "Venta procesada"}
