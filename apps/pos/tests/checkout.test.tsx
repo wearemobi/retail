@@ -61,7 +61,9 @@ describe("CheckoutDialog (SPEC-WRTL1)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Cobrar/ }));
+    expect(screen.getByTestId("pay-total")).toHaveTextContent("$3.00");
+    expect(screen.getByTestId("pay-change")).toHaveTextContent("$0.00");
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y Emitir/ }));
 
     await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
     const body = vi.mocked(submitCheckout).mock.calls[0][0];
@@ -113,16 +115,17 @@ describe("CheckoutDialog (SPEC-WRTL1)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /03 · CCF/ }));
-    expect(screen.getByRole("button", { name: /Cobrar/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /03 · Crédito Fiscal/ }));
+    expect(screen.getByRole("button", { name: /Confirmar y Emitir/ })).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Buscar cliente"), {
       target: { value: "ACME" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/ }));
     const result = await screen.findByText("ACME S.A. de C.V.");
     fireEvent.click(result);
 
-    fireEvent.click(screen.getByRole("button", { name: /Cobrar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y Emitir/ }));
 
     await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
     const body = vi.mocked(submitCheckout).mock.calls[0][0];

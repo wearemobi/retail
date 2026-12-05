@@ -20,6 +20,9 @@ importers:
       '@retail/common':
         specifier: workspace:*
         version: link:../../packages/common
+      '@wearemobi/pay':
+        specifier: ^0.1.0
+        version: 0.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.75.0
         version: 1.75.0(@types/react@19.3.0)(react@19.3.1)
@@ -923,6 +926,12 @@ packages:
 
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
+
+  '@wearemobi/pay@0.1.0':
+    resolution: {integrity: sha512-NBudm3gPq85AH8nxnImFWTDAxEzEbgeokuesQQgak1XWEoYBuYsds31fYdDDfxQiGNAdlkbhAEp8B6waYtMlHQ==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.1.0/502be683197bc90b9e7a9365cb2f7ac115800523}
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
 
   abort-controller@3.0.0:
     resolution: {integrity: sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==}
@@ -2320,6 +2329,11 @@ snapshots:
       vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)
 
   '@vitest/spy@5.1.1': {}
+
+  '@wearemobi/pay@0.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   abort-controller@3.0.0:
     dependencies:
