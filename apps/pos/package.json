@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@retail/common": "workspace:*",
+    "@wearemobi/pay": "workspace:*",
     "lucide-react": "^1.75.0",
     "openapi-fetch": "^0.13.4",
     "react": "^19.0.0",

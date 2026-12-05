@@ -29,9 +29,13 @@ jobs:
         with:
           node-version: 22
           cache: "pnpm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@wearemobi"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Typecheck
         run: pnpm run typecheck
