@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
+  fetchCustomers,
   fetchOrderDetail,
   submitOrderCheckout,
   type Order,
@@ -19,6 +20,7 @@ vi.mock("../../lib/api", () => ({
   submitCheckout: vi.fn(),
   submitOrderCheckout: vi.fn(),
   newOrderIdempotencyKey: () => "idem-test",
+  isApiNetworkError: () => false,
 }));
 
 const orders: Order[] = [
@@ -116,6 +118,15 @@ describe("PendingOrdersDrawer (SPEC-WRTL2)", () => {
         mh_status: "PENDING",
       },
     });
+    vi.mocked(fetchCustomers).mockReset();
+    vi.mocked(fetchCustomers).mockResolvedValue([
+      {
+        id: 42,
+        legal_name: "ACME S.A. de C.V.",
+        commercial_name: "ACME",
+        tax_id: "0614-121024-101-9",
+      },
+    ]);
   });
 
   afterEach(() => cleanup());
@@ -211,16 +222,26 @@ describe("CheckoutDialog — order checkout (SPEC-WRTL2)", () => {
 
     expect(screen.getByText(/#ORD-108/)).toBeInTheDocument();
     expect(screen.getAllByText("María López").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/45\.20/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("pay-total")).toHaveTextContent("$45.20");
 
-    fireEvent.click(screen.getByRole("button", { name: /Cobrar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /03 · Crédito Fiscal/ }));
+    expect(screen.getByRole("button", { name: /Confirmar y Emitir/ })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Buscar cliente"), {
+      target: { value: "ACME" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/ }));
+    const result = await screen.findByText("ACME S.A. de C.V.");
+    fireEvent.click(result);
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y Emitir/ }));
 
     await waitFor(() => expect(submitOrderCheckout).toHaveBeenCalledTimes(1));
     const [orderId, payload, idempotencyKey] = vi.mocked(submitOrderCheckout).mock.calls[0];
     expect(orderId).toBe("ord-wa-1");
     expect(idempotencyKey).toBe("idem-test");
     expect(payload).toMatchObject({
-      document_type: "01",
+      document_type: "03",
       payments: [{ payment_method: "CASH", amount: 45.2 }],
     });
     expect(payload.customer).toMatchObject({
@@ -248,8 +269,17 @@ describe("CheckoutDialog — order checkout (SPEC-WRTL2)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /03 · CCF/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Cobrar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /03 · Crédito Fiscal/ }));
+    expect(screen.getByRole("button", { name: /Confirmar y Emitir/ })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Buscar cliente"), {
+      target: { value: "ACME" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/ }));
+    const result = await screen.findByText("ACME S.A. de C.V.");
+    fireEvent.click(result);
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y Emitir/ }));
 
     await waitFor(() => expect(submitOrderCheckout).toHaveBeenCalledTimes(1));
     const [, payload] = vi.mocked(submitOrderCheckout).mock.calls[0];

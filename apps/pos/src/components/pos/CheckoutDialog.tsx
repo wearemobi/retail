@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  FileText,
-  Loader2,
-  Receipt,
-  X,
-} from "lucide-react";
-import { Button, Input } from "@retail/common";
+import { CheckCircle2, X } from "lucide-react";
+import { Button } from "@retail/common";
+import { PaymentForm, PaymentReceipt } from "@wearemobi/pay/ui";
+import type {
+  CustomerOption,
+  PaymentMethod,
+  PaymentSubmission,
+  ReceiptSummary,
+} from "@wearemobi/pay";
 import {
   WAREHOUSE_ID,
+  fetchCustomers,
   getCurrentEmissionPoint,
   isApiNetworkError,
   newOrderIdempotencyKey,
@@ -30,24 +31,25 @@ import {
 import {
   formatScaledMoney,
   fromScaled,
-  parseMoneyInput,
   toScaled,
 } from "../../lib/quantity";
 import type { CartItem } from "../../store/cart.store";
 import { useAuthStore, storedBusinessId } from "../../store/auth";
-import CustomerSelector from "./CustomerSelector";
 import ThermalReceiptPrint, { type ThermalPaperWidth } from "./ThermalReceiptPrint";
 
 type DocumentType = "01" | "03";
-type PaymentMethod = "01" | "02" | "03" | "04" | "05";
 
-const PAYMENT_METHODS: { code: PaymentMethod; label: string }[] = [
-  { code: "01", label: "Efectivo" },
-  { code: "02", label: "Tarjeta" },
-  { code: "03", label: "Transferencia" },
-  { code: "04", label: "Cheque" },
-  { code: "05", label: "Crédito" },
-];
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  CASH: "Efectivo",
+  CARD: "Tarjeta",
+  TRANSFER: "Transferencia",
+};
+
+const POS_PAYMENT_METHODS: Record<PaymentMethod, string> = {
+  CASH: "01",
+  CARD: "02",
+  TRANSFER: "03",
+};
 
 interface CheckoutSuccess {
   orderId?: string;
@@ -79,23 +81,28 @@ interface CheckoutDialogProps {
   onCompleted: () => void;
 }
 
-function customerFromOrder(order: Order | null | undefined): Customer | null {
-  if (!order?.customer_id) return null;
-  const id = Number(order.customer_id);
-  if (!Number.isFinite(id)) return null;
-  return {
-    id,
-    legal_name: order.customer_name ?? "",
-    tax_id: order.customer_tax_id ?? "",
-  };
-}
-
 function orderPaymentMethod(
   method: PaymentMethod,
 ): "CASH" | "CREDIT_CARD" | "TRANSFER" {
-  if (method === "02") return "CREDIT_CARD";
-  if (method === "03") return "TRANSFER";
+  if (method === "CARD") return "CREDIT_CARD";
+  if (method === "TRANSFER") return "TRANSFER";
   return "CASH";
+}
+
+function toCustomerOption(customer: Customer): CustomerOption {
+  return {
+    id: String(customer.id ?? customer.tax_id ?? ""),
+    name: customer.legal_name || customer.commercial_name || "Cliente",
+    taxId: (customer.tax_id ?? "").trim() || undefined,
+  };
+}
+
+async function searchCustomers(term: string): Promise<CustomerOption[]> {
+  const customers = await fetchCustomers(term);
+  return customers
+    .filter((customer) => (customer.tax_id ?? "").trim() !== "")
+    .map(toCustomerOption)
+    .filter((customer) => customer.id !== "");
 }
 
 export default function CheckoutDialog({
@@ -110,12 +117,7 @@ export default function CheckoutDialog({
   const orderMode = activeOrder !== null;
   const activeTotal = orderMode ? activeOrder.total_amount ?? 0 : total;
   const displayItemCount = orderMode ? orderItems.length : items.length;
-  const [documentType, setDocumentType] = useState<DocumentType>("01");
-  const [customer, setCustomer] = useState<Customer | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("01");
-  const [amountTendered, setAmountTendered] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
   const [success, setSuccess] = useState<CheckoutSuccess | null>(null);
   const [receiptWidth, setReceiptWidth] = useState<ThermalPaperWidth>("80mm");
   const operatorName = useAuthStore((s) => s.operatorName);
@@ -129,44 +131,25 @@ export default function CheckoutDialog({
 
   useEffect(() => {
     if (!open) return;
-    setDocumentType("01");
-    setCustomer(customerFromOrder(activeOrder));
-    setPaymentMethod("01");
-    setAmountTendered(fromScaled(activeTotal).toFixed(2));
     setSubmitting(false);
-    setError("");
     setSuccess(null);
-    // `total`/`activeTotal` are intentionally read only when the dialog opens;
+    // `activeTotal` is intentionally read only when the dialog opens;
     // clearing the cart after a successful sale must not reset the receipt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, openOrderId]);
 
   if (!open) return null;
 
-  const tenderedScaled = parseMoneyInput(amountTendered);
-  const isCash = paymentMethod === "01";
-  const cashValid = !isCash || (tenderedScaled !== null && tenderedScaled >= activeTotal);
-  const customerValid =
-    documentType === "01" ||
-    (customer !== null &&
-      typeof customer.id === "number" &&
-      (customer.tax_id ?? "").trim() !== "");
-  const canSubmit =
-    displayItemCount > 0 && !submitting && cashValid && customerValid;
-  const changeDue =
-    isCash && tenderedScaled !== null && tenderedScaled > activeTotal
-      ? tenderedScaled - activeTotal
-      : 0;
-
-  async function handleSubmit() {
-    if (!canSubmit) return;
+  async function handleConfirm(submission: PaymentSubmission) {
     setSubmitting(true);
-    setError("");
 
-    const changeOnSuccess = changeDue;
     const idempotencyKey = newOrderIdempotencyKey();
-    const paymentLabel = PAYMENT_METHODS.find((m) => m.code === paymentMethod)?.label ?? paymentMethod;
     const tenantId = resolveTenantId();
+    const { documentType, customer } = submission;
+    const primaryMethod = submission.payments[0]?.method ?? "CASH";
+    const paymentLabel = METHOD_LABELS[primaryMethod];
+    const totalPaidFallback = submission.totalPaidScaled;
+    const changeOnSuccess = submission.changeDueScaled;
 
     function handleContingency(params: {
       kind: "ORDER_CHECKOUT" | "POS_CHECKOUT";
@@ -178,8 +161,6 @@ export default function CheckoutDialog({
       taxAmount?: number;
       customerName?: string;
       customerTaxId?: string;
-      totalPaidFallback: number;
-      changeDue: number;
     }) {
       enqueueOfflineSale(tenantId, {
         idempotencyKey,
@@ -200,8 +181,8 @@ export default function CheckoutDialog({
         ...(params.kind === "ORDER_CHECKOUT"
           ? { orderId: params.orderId, displayId: params.displayId ?? undefined }
           : {}),
-        totalPaid: params.totalPaidFallback,
-        changeDue: params.changeDue,
+        totalPaid: totalPaidFallback,
+        changeDue: changeOnSuccess,
         receiptItems: params.receiptItems,
         taxAmount: params.taxAmount,
         documentType,
@@ -220,20 +201,16 @@ export default function CheckoutDialog({
         const payload: OrderCheckoutRequest = {
           document_type: documentType,
           emission_point: emissionPoint,
-          payments: [
-            {
-              payment_method: orderPaymentMethod(paymentMethod),
-              amount: isCash && tenderedScaled !== null
-                ? fromScaled(tenderedScaled)
-                : fromScaled(activeTotal),
-            },
-          ],
+          payments: submission.payments.map((line) => ({
+            payment_method: orderPaymentMethod(line.method),
+            amount: fromScaled(line.amountScaled),
+          })),
         };
-        if (customer && typeof customer.id === "number" && (customer.tax_id ?? "").trim()) {
+        if (customer) {
           payload.customer = {
-            customer_id: String(customer.id),
-            name: customer.legal_name ?? "",
-            tax_id: customer.tax_id ?? "",
+            customer_id: customer.id,
+            name: customer.name,
+            tax_id: customer.taxId ?? "",
             document_type: "36",
           };
         }
@@ -253,12 +230,12 @@ export default function CheckoutDialog({
             folio: response.folio_number,
             generationCode: response.fiscal_document?.generation_code,
             mhStatus: response.fiscal_document?.mh_status,
-            totalPaid: response.total_paid ? toScaled(Number(response.total_paid)) : activeTotal,
+            totalPaid: response.total_paid ? toScaled(Number(response.total_paid)) : totalPaidFallback,
             changeDue: response.change_amount ? toScaled(Number(response.change_amount)) : changeOnSuccess,
             receiptItems,
             documentType,
-            customerName: customer?.legal_name,
-            customerTaxId: customer?.tax_id,
+            customerName: customer?.name ?? activeOrder.customer_name,
+            customerTaxId: customer?.taxId,
             paymentLabel,
             issuedAt: new Date().toISOString(),
           });
@@ -273,10 +250,8 @@ export default function CheckoutDialog({
             payload,
             total: activeTotal,
             receiptItems,
-            customerName: customer?.legal_name ?? activeOrder.customer_name,
-            customerTaxId: customer?.tax_id,
-            totalPaidFallback: isCash && tenderedScaled !== null ? tenderedScaled : activeTotal,
-            changeDue: changeOnSuccess,
+            customerName: customer?.name ?? activeOrder.customer_name,
+            customerTaxId: customer?.taxId,
           });
           return;
         }
@@ -285,7 +260,7 @@ export default function CheckoutDialog({
       const body: CheckoutRequest = {
         ...(businessId ? { business_id: businessId } : { warehouse_id: WAREHOUSE_ID }),
         emission_point: emissionPoint,
-        payment_method: paymentMethod,
+        payment_method: POS_PAYMENT_METHODS[primaryMethod],
         document_type: documentType,
         currency: "USD",
         items: items.map((item) => ({
@@ -297,8 +272,8 @@ export default function CheckoutDialog({
         })),
       };
 
-      if (customer && typeof customer.id === "number") {
-        body.customer_id = String(customer.id);
+      if (customer) {
+        body.customer_id = customer.id;
       }
 
       const receiptItems = items.map((item) => ({
@@ -317,13 +292,13 @@ export default function CheckoutDialog({
           controlNumber: response.control_number,
           generationCode: typeof raw.generation_code === "string" ? raw.generation_code : undefined,
           mhStatus: typeof raw.mh_status === "string" ? raw.mh_status : undefined,
-          totalPaid: response.total_paid ?? total,
+          totalPaid: response.total_paid ?? totalPaidFallback,
           changeDue: changeOnSuccess,
           receiptItems,
           taxAmount: cartTaxTotal(items),
           documentType,
-          customerName: customer?.legal_name,
-          customerTaxId: customer?.tax_id,
+          customerName: customer?.name,
+          customerTaxId: customer?.taxId,
           paymentLabel,
           issuedAt: new Date().toISOString(),
         });
@@ -336,24 +311,37 @@ export default function CheckoutDialog({
           total,
           receiptItems,
           taxAmount: cartTaxTotal(items),
-          customerName: customer?.legal_name,
-          customerTaxId: customer?.tax_id,
-          totalPaidFallback: isCash && tenderedScaled !== null ? tenderedScaled : total,
-          changeDue: changeOnSuccess,
+          customerName: customer?.name,
+          customerTaxId: customer?.taxId,
         });
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : orderMode
-            ? "No fue posible liquidar la orden."
-            : "No fue posible procesar la venta.",
-      );
+      throw err instanceof Error
+        ? err
+        : new Error(
+            orderMode
+              ? "No fue posible liquidar la orden."
+              : "No fue posible procesar la venta.",
+          );
     } finally {
       setSubmitting(false);
     }
   }
+
+  const receiptSummary: ReceiptSummary | null = success
+    ? {
+        status:
+          success.contingency || success.mhStatus === "PENDING"
+            ? "pending"
+            : "stamped",
+        documentType: success.documentType,
+        totalScaled: success.totalPaid,
+        controlNumber: success.controlNumber,
+        changeDueScaled: success.changeDue > 0 ? success.changeDue : undefined,
+        customerName: success.customerName,
+        issuedAt: success.issuedAt,
+      }
+    : null;
 
   return (
     <div
@@ -398,199 +386,88 @@ export default function CheckoutDialog({
           </Button>
         </div>
 
-        {success ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <div className="flex flex-col gap-0.5">
-                <p className="text-sm font-bold">
-                  {success.contingency
-                    ? "Venta en contingencia"
-                    : orderMode
-                      ? "Orden liquidada"
-                      : "Venta procesada"}
-                </p>
-                <p className="text-xs">
-                  {success.contingency
-                    ? "PENDIENTE DE SINCRONIZACIÓN · se enviará al recuperar conexión"
-                    : `Total cobrado: ${formatScaledMoney(success.totalPaid)}${success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}`}
-                </p>
-                {success.contingency && (
-                  <p className="text-xs">Total: {formatScaledMoney(success.totalPaid)}{success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}</p>
-                )}
-                {success.idempotencyKey && <p className="text-[11px] font-mono break-all">Idempotency: {success.idempotencyKey}</p>}
-                {typeof success.folio === "number" && <p className="text-xs">Folio: #{success.folio}</p>}
-                {success.generationCode && <p className="text-xs break-all">Generación: {success.generationCode}</p>}
-                {success.controlNumber && <p className="text-xs break-all">Control: {success.controlNumber}</p>}
-              </div>
-            </div>
-
-            <ThermalReceiptPrint
-              width={receiptWidth}
-              onWidthChange={setReceiptWidth}
-              data={{
-                businessName: "MobiWare Retail",
-                tenantId: resolveTenantId(),
-                emissionPoint,
-                operatorName: operatorName || undefined,
-                documentType: success.documentType,
-                controlNumber: success.controlNumber,
-                generationCode: success.generationCode,
-                mhStatus: success.mhStatus,
-                customerName: success.customerName,
-                customerTaxId: success.customerTaxId,
-                paymentMethod: success.paymentLabel,
-                items: success.receiptItems,
-                subtotal: success.receiptItems.reduce((a, i) => a + i.lineTotal, 0),
-                taxAmount: success.taxAmount ?? 0,
-                total:
-                  success.receiptItems.reduce((a, i) => a + i.lineTotal, 0) +
-                  (success.taxAmount ?? 0),
-                totalPaid: success.totalPaid,
-                changeDue: success.changeDue,
-                issuedAt: success.issuedAt,
-              }}
-            />
-
-            <Button variant="accent" className="w-full" onClick={onClose}>
-              Nueva venta
-            </Button>
-          </div>
-        ) : (
-          <>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-              {error && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/15 px-3 py-2 text-xs text-destructive"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Tipo de documento
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={documentType === "01" ? "default" : "outline"}
-                    onClick={() => setDocumentType("01")}
-                    className="h-auto flex-col gap-0.5 py-2.5"
-                  >
-                    <FileText className="h-4 w-4" aria-hidden="true" />
-                    <span className="text-xs font-semibold">01 · Consumidor Final</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={documentType === "03" ? "default" : "outline"}
-                    onClick={() => setDocumentType("03")}
-                    className="h-auto flex-col gap-0.5 py-2.5"
-                  >
-                    <Receipt className="h-4 w-4" aria-hidden="true" />
-                    <span className="text-xs font-semibold">03 · CCF</span>
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-                <span className="text-xs font-semibold">
-                  {documentType === "03" ? "Datos del receptor" : "Cliente (opcional)"}
-                </span>
-                <CustomerSelector
-                  selected={customer}
-                  onSelect={setCustomer}
-                  onClear={() => setCustomer(null)}
-                />
-                {documentType === "03" && !customerValid && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                    Selecciona un cliente con NIT registrado para emitir el CCF.
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          {success && receiptSummary ? (
+            <>
+              <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-sm font-bold">
+                    {success.contingency
+                      ? "Venta en contingencia"
+                      : orderMode
+                        ? "Orden liquidada"
+                        : "Venta procesada"}
                   </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Condición de pago
-                </span>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {PAYMENT_METHODS.filter(
-                    (method) => !orderMode || ["01", "02", "03"].includes(method.code),
-                  ).map((method) => (
-                    <Button
-                      key={method.code}
-                      type="button"
-                      variant={paymentMethod === method.code ? "default" : "outline"}
-                      className="h-9 text-xs"
-                      onClick={() => {
-                        setPaymentMethod(method.code);
-                        if (method.code !== "01") setAmountTendered("");
-                      }}
-                    >
-                      {method.code} · {method.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              {isCash && (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Efectivo recibido
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      className="h-6"
-                      onClick={() => setAmountTendered(fromScaled(activeTotal).toFixed(2))}
-                    >
-                      Exacto
-                    </Button>
-                  </div>
-                  <Input
-                    id="pos-cash-tendered"
-                    inputMode="decimal"
-                    value={amountTendered}
-                    onChange={(event) => setAmountTendered(event.target.value)}
-                    placeholder="0.00"
-                  />
-                  {tenderedScaled !== null && tenderedScaled >= activeTotal ? (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-muted-foreground">Cambio</span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                        {formatScaledMoney(changeDue)}
-                      </span>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                      El efectivo recibido debe cubrir el total.
+                  <p className="text-xs">
+                    {success.contingency
+                      ? "PENDIENTE DE SINCRONIZACIÓN · se enviará al recuperar conexión"
+                      : `Total cobrado: ${formatScaledMoney(success.totalPaid)}${success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}`}
+                  </p>
+                  {success.contingency && (
+                    <p className="text-xs">
+                      Total: {formatScaledMoney(success.totalPaid)}
+                      {success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}
                     </p>
                   )}
+                  {success.idempotencyKey && (
+                    <p className="text-[11px] font-mono break-all">
+                      Idempotency: {success.idempotencyKey}
+                    </p>
+                  )}
+                  {typeof success.folio === "number" && (
+                    <p className="text-xs">Folio: #{success.folio}</p>
+                  )}
+                  {success.generationCode && (
+                    <p className="text-xs break-all">Generación: {success.generationCode}</p>
+                  )}
+                  {success.controlNumber && (
+                    <p className="text-xs break-all">Control: {success.controlNumber}</p>
+                  )}
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-              <Button variant="ghost" onClick={onClose} disabled={submitting}>
-                Cancelar
-              </Button>
-              <Button variant="accent" onClick={() => void handleSubmit()} disabled={!canSubmit}>
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Procesando…
-                  </>
-                ) : (
-                  `Cobrar ${formatScaledMoney(activeTotal)}`
-                )}
-              </Button>
-            </div>
-          </>
-        )}
+              <PaymentReceipt summary={receiptSummary} onClose={onClose} />
+
+              <ThermalReceiptPrint
+                width={receiptWidth}
+                onWidthChange={setReceiptWidth}
+                data={{
+                  businessName: "MobiWare Retail",
+                  tenantId: resolveTenantId(),
+                  emissionPoint,
+                  operatorName: operatorName || undefined,
+                  documentType: success.documentType,
+                  controlNumber: success.controlNumber,
+                  generationCode: success.generationCode,
+                  mhStatus: success.mhStatus,
+                  customerName: success.customerName,
+                  customerTaxId: success.customerTaxId,
+                  paymentMethod: success.paymentLabel,
+                  items: success.receiptItems,
+                  subtotal: success.receiptItems.reduce((a, i) => a + i.lineTotal, 0),
+                  taxAmount: success.taxAmount ?? 0,
+                  total:
+                    success.receiptItems.reduce((a, i) => a + i.lineTotal, 0) +
+                    (success.taxAmount ?? 0),
+                  totalPaid: success.totalPaid,
+                  changeDue: success.changeDue,
+                  issuedAt: success.issuedAt,
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <PaymentForm
+                totalScaled={activeTotal}
+                showDocumentType
+                onSearchCustomers={searchCustomers}
+                onConfirm={handleConfirm}
+                onCancel={onClose}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
