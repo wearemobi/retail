@@ -138,7 +138,7 @@ export default function PendingOrdersDrawer({
         if (event.target === event.currentTarget && !chargingId) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-lg flex-col overflow-hidden border-l border-border bg-card shadow-xl">
+      <div className="min-w-0 flex h-full w-full max-w-xs flex-col overflow-hidden border-l border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-4 w-4 text-accent-brand" aria-hidden="true" />
@@ -178,7 +178,7 @@ export default function PendingOrdersDrawer({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
           {actionError && (
             <div
               role="alert"

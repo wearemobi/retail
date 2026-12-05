@@ -361,7 +361,7 @@ export default function CheckoutDialog({
         if (event.target === event.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+      <div className="min-w-0 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <h2 className="text-base font-bold">
@@ -395,7 +395,7 @@ export default function CheckoutDialog({
         </div>
 
         {success ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <div className="min-w-0 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
               <div className="flex flex-col gap-0.5">
