@@ -348,12 +348,12 @@ export default function CheckoutDialog({
       role="dialog"
       aria-modal="true"
       aria-label={orderMode ? "Cobrar orden" : "Cobrar venta"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+      <div className="flex max-h-[92dvh] min-w-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <h2 className="text-base font-bold">
@@ -386,7 +386,7 @@ export default function CheckoutDialog({
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
           {success && receiptSummary ? (
             <>
               <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
