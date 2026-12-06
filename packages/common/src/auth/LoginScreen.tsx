@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import type { Cashier, PinLoginResponse } from "../api/client";
 import type { OperatorSession } from "./createAuthStore";
 import { initials } from "../utils/initials";
+import { Badge } from "../ui/Badge";
+import { Card } from "../ui/Card";
 import { PinModal } from "./PinModal";
 
 export interface LoginScreenProps {
@@ -74,52 +77,75 @@ export function LoginScreen({
   return (
     <main className="flex h-full flex-col items-center justify-center gap-8 p-6">
       <header className="text-center">
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           {subtitle} · <span data-testid="tenant-badge">{tenantId}</span>
         </p>
       </header>
 
       {loadError && (
-        <p role="alert" className="rounded-lg bg-red-950 px-4 py-2 text-sm text-red-300">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-2 text-sm text-destructive"
+        >
           {loadError}
         </p>
       )}
 
       {!loadError && cashiers === null && (
-        <p className="animate-pulse text-sm text-zinc-400">Cargando operadores…</p>
+        <p className="animate-pulse text-sm text-muted-foreground">Cargando operadores…</p>
       )}
 
       {visibleCashiers !== null && visibleCashiers.length === 0 && (
-        <p className="text-sm text-zinc-400">No hay operadores activos para este tenant.</p>
+        <p className="text-sm text-muted-foreground">No hay operadores activos para este tenant.</p>
       )}
 
       {visibleCashiers !== null && visibleCashiers.length > 0 && (
-        <ul
-          className="grid w-full max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3"
-          aria-label={operatorsAriaLabel}
-        >
-          {visibleCashiers.map((cashier) => (
-            <li key={cashier.id ?? cashier.username}>
-              <button
-                type="button"
-                onClick={() => setSelected(cashier)}
-                className={`flex w-full flex-col items-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition-colors hover:border-zinc-600 ${buttonActiveBorder}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`flex size-16 items-center justify-center rounded-full text-xl font-bold ${avatarBg}`}
-                >
-                  {initials(cashier.display_name ?? cashier.username ?? "")}
-                </span>
-                <span className="text-sm font-medium">
-                  {cashier.display_name ?? cashier.username}
-                </span>
-                <span className="text-xs text-zinc-500">{(cashier.roles ?? []).join(" · ")}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Card className="w-full max-w-md overflow-hidden p-0">
+          <ul
+            className="divide-y divide-border"
+            aria-label={operatorsAriaLabel}
+          >
+            {visibleCashiers.map((cashier) => {
+              const displayName = cashier.display_name ?? cashier.username ?? "";
+              const roles = cashier.roles ?? [];
+              return (
+                <li key={cashier.id ?? cashier.username}>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(cashier)}
+                    className={`flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${buttonActiveBorder}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${avatarBg}`}
+                    >
+                      {initials(displayName)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium text-foreground">
+                        {displayName}
+                      </div>
+                      {roles.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {roles.map((role) => (
+                            <Badge key={role} variant="outline" className="px-1.5 py-0 text-[10px]">
+                              {role}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       )}
 
       {selected && (
