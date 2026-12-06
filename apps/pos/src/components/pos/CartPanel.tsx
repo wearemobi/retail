@@ -71,7 +71,9 @@ export default function CartPanel({
         })),
         payment_status: "UNPAID",
       } as any);
-      setPresaleDisplayId(order.display_id ?? order.id ?? "");
+      const resolvedDisplayId =
+        order.display_id?.trim() || (order.id ? `#${order.id.slice(0, 8)}` : "");
+      setPresaleDisplayId(resolvedDisplayId);
       setPresaleOpen(true);
       clear();
     } catch (err) {
