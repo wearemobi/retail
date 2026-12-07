@@ -640,6 +640,52 @@ export async function fetchBusinesses(): Promise<Business[]> {
   return [];
 }
 
+export interface TenantEmissionPointOption {
+  code: string;
+  name: string;
+  business_name: string;
+  is_default: boolean;
+}
+
+/** GET /v1/orders/businesses + /v1/orders/businesses/{id}/emission-points (SPEC-WRTL15). */
+export async function fetchTenantEmissionPoints(): Promise<TenantEmissionPointOption[]> {
+  const businesses = await fetchBusinesses();
+  const tenantId = resolveTenantId();
+  const lists = await Promise.all(
+    businesses.map(async (business) => {
+      const businessId = (business.id ?? "").trim();
+      if (!businessId) return [] as TenantEmissionPointOption[];
+      const { data, error } = await (api as any).GET(
+        "/v1/orders/businesses/{id}/emission-points",
+        {
+          params: {
+            header: { "X-Tenant-Id": tenantId },
+            path: { id: businessId },
+          },
+        },
+      );
+      if (error) {
+        throw new Error(parseApiError(error, "No se pudieron cargar los puntos de emisión."));
+      }
+      const items = Array.isArray(data)
+        ? data
+        : Array.isArray((data as any)?.items)
+          ? (data as any).items
+          : [];
+      return (items as any[])
+        .filter((point) => point?.is_active !== false)
+        .map((point) => ({
+          code: String(point?.code ?? "").trim().toUpperCase(),
+          name: String(point?.name ?? "").trim(),
+          business_name: String(business?.name ?? "").trim(),
+          is_default: Boolean(point?.is_default),
+        }))
+        .filter((point) => point.code.length > 0);
+    }),
+  );
+  return lists.flat();
+}
+
 
 export function isApiNetworkError(err: unknown): boolean {
   return isNetworkError(err);
