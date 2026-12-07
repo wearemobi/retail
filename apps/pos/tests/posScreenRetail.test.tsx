@@ -7,6 +7,8 @@ const apiMock = vi.hoisted(() => ({
   fetchProductBySku: vi.fn(),
   fetchProducts: vi.fn(),
   fetchCurrentShift: vi.fn(),
+  fetchTenantCountryCode: vi.fn(),
+  calculateCart: vi.fn(),
   resolveProductByBarcode: vi.fn(),
   syncOfflineSalesQueue: vi.fn(),
 }));
@@ -39,6 +41,9 @@ vi.mock("../src/lib/api", () => ({
   fetchProductBySku: apiMock.fetchProductBySku,
   fetchProducts: apiMock.fetchProducts,
   fetchCurrentShift: apiMock.fetchCurrentShift,
+  fetchTenantCountryCode: apiMock.fetchTenantCountryCode,
+  calculateCart: apiMock.calculateCart,
+  isApiNetworkError: () => false,
   resolveProductByBarcode: apiMock.resolveProductByBarcode,
   resolveTenantId: () => "tenant_test",
   getCurrentEmissionPoint: () => "M001",
@@ -107,6 +112,8 @@ describe("PosScreen — catálogo y escaneo Retail (SPEC-W174)", () => {
     apiMock.fetchProductBySku.mockResolvedValue(null);
     apiMock.fetchProducts.mockResolvedValue(products);
     apiMock.fetchCurrentShift.mockResolvedValue(null);
+    apiMock.fetchTenantCountryCode.mockResolvedValue("SV");
+    apiMock.calculateCart.mockResolvedValue({ subtotal: 0, taxTotal: 0, discountTotal: 0, totalAmount: 0 });
     apiMock.resolveProductByBarcode.mockResolvedValue(null);
     apiMock.syncOfflineSalesQueue.mockResolvedValue([]);
   });

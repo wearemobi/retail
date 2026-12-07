@@ -26,8 +26,9 @@ import {
 import { enqueueOfflineSale } from "../../lib/offlineStore";
 import {
   cartLineTotal,
-  cartTaxTotal,
+  resolveCartTotals,
   roundToCent,
+  useCartStore,
 } from "../../store/cart.store";
 import {
   formatScaledMoney,
@@ -77,6 +78,9 @@ interface CheckoutDialogProps {
   open: boolean;
   items: CartItem[];
   total: number;
+  subtotal?: number;
+  taxTotal?: number;
+  taxLabel?: string;
   activeOrder?: Order | null;
   orderItems?: OrderItem[];
   onClose: () => void;
@@ -115,6 +119,9 @@ export default function CheckoutDialog({
   open,
   items,
   total,
+  subtotal,
+  taxTotal,
+  taxLabel = "Impuestos",
   activeOrder = null,
   orderItems = [],
   onClose,
@@ -128,6 +135,18 @@ export default function CheckoutDialog({
   // Normalize to whole-cent multiples to avoid sub-cent residues (SPEC-WRTL16 / ADR-001).
   const payableTotal = roundToCent(activeTotal);
   const displayItemCount = orderMode ? orderItems.length : items.length;
+  const taxRateBps = useCartStore((s) => s.taxRateBps);
+  const serverQuote = useCartStore((s) => s.serverQuote);
+  const localFallback = !orderMode ? resolveCartTotals(items, taxRateBps, serverQuote) : null;
+  const orderLinesSubtotal = orderMode
+    ? orderItems.reduce((sum, it) => sum + (it.line_total ?? 0), 0)
+    : 0;
+  const displayTax = orderMode
+    ? Math.max(0, payableTotal - roundToCent(orderLinesSubtotal))
+    : (taxTotal ?? localFallback?.taxTotal ?? 0);
+  const displaySubtotal = orderMode
+    ? roundToCent(orderLinesSubtotal)
+    : (subtotal ?? localFallback?.subtotal ?? roundToCent(total - (taxTotal ?? 0)));
   const prerequisites = useCheckoutPrerequisites({
     itemCount: orderMode ? orderItems.length : items.length,
     isOnline,
@@ -311,7 +330,7 @@ export default function CheckoutDialog({
           totalPaid: response.total_paid ?? totalPaidFallback,
           changeDue: changeOnSuccess,
           receiptItems,
-          taxAmount: cartTaxTotal(items),
+          taxAmount: taxTotal,
           documentType,
           customerName: customer?.name,
           customerTaxId: customer?.taxId,
@@ -326,7 +345,7 @@ export default function CheckoutDialog({
           payload: body,
           total: payableTotal,
           receiptItems,
-          taxAmount: cartTaxTotal(items),
+          taxAmount: taxTotal,
           customerName: customer?.name,
           customerTaxId: customer?.taxId,
         });
@@ -376,14 +395,23 @@ export default function CheckoutDialog({
               {orderMode ? "Cobrar orden" : "Cobrar venta"}
             </h2>
             <p className="text-xs text-muted-foreground">
-              {displayItemCount} ítem{displayItemCount === 1 ? "" : "s"} · Total{" "}
-              <span className="font-semibold text-foreground">
-                {formatScaledMoney(payableTotal)}
-              </span>
-              {orderMode && activeOrder?.display_id
-                ? ` · ${activeOrder.display_id}`
-                : ""}
+              {displayItemCount} ítem{displayItemCount === 1 ? "" : "s"}
+              {orderMode && activeOrder?.display_id ? ` · ${activeOrder.display_id}` : ""}
             </p>
+            <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between gap-4">
+                <span>Subtotal</span>
+                <span>{formatScaledMoney(displaySubtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span>{taxLabel}</span>
+                <span>{formatScaledMoney(displayTax)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4 font-semibold text-foreground">
+                <span>Total</span>
+                <span>{formatScaledMoney(payableTotal)}</span>
+              </div>
+            </div>
             {orderMode && activeOrder?.customer_name && (
               <p className="text-[11px] text-muted-foreground">
                 {activeOrder.customer_name}

@@ -9,10 +9,8 @@ import {
   unitLabel,
 } from "../../lib/quantity";
 import {
-  cartGrandTotal,
   cartLineTotal,
-  cartSubtotal,
-  cartTaxTotal,
+  resolveCartTotals,
   useCartStore,
   type CartItem,
 } from "../../store/cart.store";
@@ -31,6 +29,10 @@ interface CartPanelProps {
   onCheckout: () => void;
   onClose?: () => void;
   variant?: "sidebar" | "drawer";
+  subtotal?: number;
+  taxTotal?: number;
+  total?: number;
+  taxLabel?: string;
 }
 
 export default function CartPanel({
@@ -38,12 +40,19 @@ export default function CartPanel({
   onCheckout,
   onClose,
   variant = "sidebar",
+  subtotal: subtotalProp,
+  taxTotal: taxTotalProp,
+  total: totalProp,
+  taxLabel = "Impuestos",
 }: CartPanelProps) {
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
-  const subtotal = cartSubtotal(items);
-  const tax = cartTaxTotal(items);
-  const total = cartGrandTotal(items);
+  const taxRateBps = useCartStore((state) => state.taxRateBps);
+  const serverQuote = useCartStore((state) => state.serverQuote);
+  const fallbackTotals = resolveCartTotals(items, taxRateBps, serverQuote);
+  const subtotal = subtotalProp ?? fallbackTotals.subtotal;
+  const tax = taxTotalProp ?? fallbackTotals.taxTotal;
+  const total = totalProp ?? fallbackTotals.grandTotal;
   const clear = useCartStore((state) => state.clear);
 
   async function handlePresale() {
@@ -179,7 +188,7 @@ export default function CartPanel({
           <span>{formatScaledMoney(subtotal)}</span>
         </div>
         <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-          <span>IVA 13%</span>
+          <span>{taxLabel}</span>
           <span>{formatScaledMoney(tax)}</span>
         </div>
         <div className="mb-2 flex items-center justify-between">
