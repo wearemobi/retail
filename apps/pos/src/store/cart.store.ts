@@ -30,16 +30,26 @@ export function cartSubtotal(items: CartItem[]): number {
   return items.reduce((total, item) => total + cartLineTotal(item), 0);
 }
 
-export function cartTaxTotal(items: CartItem[]): number {
-  return items.reduce(
+/**
+ * Rounds a 10^-4 scaled amount to the nearest whole cent (100 units = $0.01).
+ * Uses Math.round for half-up at the cent boundary (ADR-001 integer arithmetic).
+ */
+export function roundToCent(scaled: number): number {
+  return Math.round(scaled / 100) * 100;
+}
+
+export function cartGrandTotal(items: CartItem[]): number {
+  const subtotal = cartSubtotal(items);
+  const rawTax = items.reduce(
     (total, item) =>
       item.taxType === "TAXABLE" ? total + Math.round((cartLineTotal(item) * 13) / 100) : total,
     0,
   );
+  return roundToCent(subtotal + rawTax);
 }
 
-export function cartGrandTotal(items: CartItem[]): number {
-  return cartSubtotal(items) + cartTaxTotal(items);
+export function cartTaxTotal(items: CartItem[]): number {
+  return cartGrandTotal(items) - cartSubtotal(items);
 }
 
 export function cartStep(item: CartItem): number {

@@ -27,6 +27,7 @@ import { enqueueOfflineSale } from "../../lib/offlineStore";
 import {
   cartLineTotal,
   cartTaxTotal,
+  roundToCent,
 } from "../../store/cart.store";
 import {
   formatScaledMoney,
@@ -35,6 +36,7 @@ import {
 } from "../../lib/quantity";
 import type { CartItem } from "../../store/cart.store";
 import { useAuthStore, storedBusinessId } from "../../store/auth";
+import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
 import ThermalReceiptPrint, { type ThermalPaperWidth } from "./ThermalReceiptPrint";
 
 type DocumentType = "01" | "03";
@@ -79,6 +81,10 @@ interface CheckoutDialogProps {
   orderItems?: OrderItem[];
   onClose: () => void;
   onCompleted: () => void;
+  /** Optional: current cash shift (SPEC-WRTL16 prerequisites). */
+  currentShiftOpen?: boolean;
+  isOnline?: boolean;
+  onOpenShift?: () => void;
 }
 
 function orderPaymentMethod(
@@ -113,10 +119,20 @@ export default function CheckoutDialog({
   orderItems = [],
   onClose,
   onCompleted,
+  currentShiftOpen,
+  isOnline = true,
+  onOpenShift,
 }: CheckoutDialogProps) {
   const orderMode = activeOrder !== null;
   const activeTotal = orderMode ? activeOrder.total_amount ?? 0 : total;
+  // Normalize to whole-cent multiples to avoid sub-cent residues (SPEC-WRTL16 / ADR-001).
+  const payableTotal = roundToCent(activeTotal);
   const displayItemCount = orderMode ? orderItems.length : items.length;
+  const prerequisites = useCheckoutPrerequisites({
+    itemCount: orderMode ? orderItems.length : items.length,
+    isOnline,
+    currentShiftOpen,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<CheckoutSuccess | null>(null);
   const [receiptWidth, setReceiptWidth] = useState<ThermalPaperWidth>("80mm");
@@ -248,7 +264,7 @@ export default function CheckoutDialog({
             orderId: activeOrder.id,
             displayId: activeOrder.display_id,
             payload,
-            total: activeTotal,
+            total: payableTotal,
             receiptItems,
             customerName: customer?.name ?? activeOrder.customer_name,
             customerTaxId: customer?.taxId,
@@ -308,7 +324,7 @@ export default function CheckoutDialog({
         handleContingency({
           kind: "POS_CHECKOUT",
           payload: body,
-          total,
+          total: payableTotal,
           receiptItems,
           taxAmount: cartTaxTotal(items),
           customerName: customer?.name,
@@ -362,7 +378,7 @@ export default function CheckoutDialog({
             <p className="text-xs text-muted-foreground">
               {displayItemCount} ítem{displayItemCount === 1 ? "" : "s"} · Total{" "}
               <span className="font-semibold text-foreground">
-                {formatScaledMoney(activeTotal)}
+                {formatScaledMoney(payableTotal)}
               </span>
               {orderMode && activeOrder?.display_id
                 ? ` · ${activeOrder.display_id}`
@@ -387,6 +403,32 @@ export default function CheckoutDialog({
         </div>
 
         <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
+          {prerequisites.warnings.length > 0 && !success && (
+            <div
+              role="status"
+              className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+            >
+              <ul className="space-y-1">
+                {prerequisites.warnings.map((warning) => (
+                  <li key={warning.code} className="flex flex-wrap items-center gap-2">
+                    <span>{warning.message}</span>
+                    {warning.code === "SHIFT_CLOSED" && onOpenShift && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={onOpenShift}
+                      >
+                        Abrir caja
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {success && receiptSummary ? (
             <>
               <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
@@ -459,7 +501,7 @@ export default function CheckoutDialog({
           ) : (
             <>
               <PaymentForm
-                totalScaled={activeTotal}
+                totalScaled={payableTotal}
                 showDocumentType
                 onSearchCustomers={searchCustomers}
                 onConfirm={handleConfirm}
