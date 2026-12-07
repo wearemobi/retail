@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Settings, X } from "lucide-react";
 import { Button, Input } from "@retail/common";
 import { getEmissionPoint, setEmissionPoint, isValidEmissionPoint, DEFAULT_EMISSION_POINT } from "../../lib/emissionPoint";
-import { resolveTenantId } from "../../lib/api";
-import type { CashShift } from "../../lib/api";
+import { fetchTenantEmissionPoints, resolveTenantId } from "../../lib/api";
+import type { CashShift, TenantEmissionPointOption } from "../../lib/api";
 
 interface Props {
   open: boolean;
@@ -12,20 +12,59 @@ interface Props {
   onSaved: (emissionPoint: string) => void;
 }
 
+function emissionPointLabel(point: TenantEmissionPointOption): string {
+  const parts = [point.code];
+  if (point.name) parts.push(point.name);
+  const base = parts.join(" · ");
+  return point.business_name ? `${base} — ${point.business_name}` : base;
+}
+
 export default function DeviceSettingsDialog({ open, onClose, currentShift, onSaved }: Props) {
   const tenantId = resolveTenantId();
   const [value, setValue] = useState(DEFAULT_EMISSION_POINT);
   const [error, setError] = useState("");
+  const [points, setPoints] = useState<TenantEmissionPointOption[]>([]);
+  const [loadingPoints, setLoadingPoints] = useState(false);
+  const [pointsLoaded, setPointsLoaded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setValue(getEmissionPoint(tenantId));
+    const current = getEmissionPoint(tenantId);
+    setValue(current);
     setError("");
+    setLoadingPoints(true);
+    setPointsLoaded(false);
+    let cancelled = false;
+    fetchTenantEmissionPoints()
+      .then((items) => {
+        if (cancelled) return;
+        setPoints(items);
+        setPointsLoaded(true);
+        if (items.length > 0) {
+          const codes = new Set(items.map((p) => p.code));
+          if (!codes.has(current)) {
+            const preferred = items.find((p) => p.is_default) ?? items[0];
+            if (preferred) setValue(preferred.code);
+          }
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPoints([]);
+        setPointsLoaded(true); // loaded with fallback (offline/error)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPoints(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, tenantId]);
 
   if (!open) return null;
 
   const shiftOpen = currentShift?.status === "OPEN";
+  const showSelect = !loadingPoints && pointsLoaded && points.length > 0;
 
   function handleSave() {
     if (shiftOpen) {
@@ -86,16 +125,38 @@ export default function DeviceSettingsDialog({ open, onClose, currentShift, onSa
 
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-muted-foreground">Punto de emisión</span>
-            <Input
-              value={value}
-              onChange={(e) => setValue(e.target.value.toUpperCase())}
-              placeholder="M001"
-              aria-label="Punto de emisión"
-              maxLength={4}
-              className="font-mono uppercase"
-              disabled={shiftOpen}
-            />
-            <span className="text-[11px] text-muted-foreground">Formato: 4 caracteres alfanuméricos (ej. M001, P001).</span>
+            {showSelect ? (
+              <select
+                aria-label="Punto de emisión"
+                value={value}
+                onChange={(e) => setValue(e.target.value.toUpperCase())}
+                disabled={shiftOpen}
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {points.map((point) => (
+                  <option key={`${point.business_name}-${point.code}`} value={point.code}>
+                    {emissionPointLabel(point)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                value={value}
+                onChange={(e) => setValue(e.target.value.toUpperCase())}
+                placeholder="M001"
+                aria-label="Punto de emisión"
+                maxLength={4}
+                className="font-mono uppercase"
+                disabled={shiftOpen || loadingPoints}
+              />
+            )}
+            <span className="text-[11px] text-muted-foreground">
+              {loadingPoints
+                ? "Cargando puntos de emisión registrados…"
+                : showSelect
+                  ? "Selecciona la caja registrada para este dispositivo."
+                  : "Formato: 4 caracteres alfanuméricos (ej. M001, P001)."}
+            </span>
           </label>
 
           <div className="flex items-center justify-end gap-2">
