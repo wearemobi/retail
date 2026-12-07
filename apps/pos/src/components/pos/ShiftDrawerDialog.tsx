@@ -8,7 +8,6 @@ import {
   getCurrentEmissionPoint,
   openShift,
   recordShiftMovement,
-  resolveTenantId,
   type CashShift,
   type CashShiftReport,
 } from "../../lib/api";
@@ -19,13 +18,27 @@ interface ShiftDrawerDialogProps {
   open: boolean;
   onClose: () => void;
   onShiftChange?: (shift: CashShift | null) => void;
+  onShiftOpened?: (info: { emissionPoint: string; openingCash: number }) => void;
+}
+
+function sanitizeMoneyInput(raw: string): string {
+  const cleaned = raw.replace(/,/g, ".").replace(/[^\d.]/g, "");
+  const [whole = "", ...rest] = cleaned.split(".");
+  if (rest.length === 0) return whole;
+  return `${whole}.${rest.join("").slice(0, 2)}`;
+}
+
+function movementTypeLabel(type?: string): string {
+  if (type === "CASH_IN") return "Entrada";
+  if (type === "CASH_OUT") return "Salida";
+  return type ?? "Movimiento";
 }
 
 function shiftBadge(status?: string) {
   return status === "OPEN" ? (
-    <Badge variant="default">OPEN</Badge>
+    <Badge variant="default">Abierta</Badge>
   ) : status === "CLOSED" ? (
-    <Badge variant="secondary">CLOSED</Badge>
+    <Badge variant="secondary">Cerrada</Badge>
   ) : null;
 }
 
@@ -36,7 +49,12 @@ function differenceBadge(diff: number | null | undefined) {
   return <Badge className="bg-destructive/15 text-destructive">Faltante</Badge>;
 }
 
-export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: ShiftDrawerDialogProps) {
+export default function ShiftDrawerDialog({
+  open,
+  onClose,
+  onShiftChange,
+  onShiftOpened,
+}: ShiftDrawerDialogProps) {
   const operatorId = useAuthStore((s) => s.operatorId);
   const operatorName = useAuthStore((s) => s.operatorName);
   const businessId = useAuthStore((s) => s.businessId);
@@ -110,7 +128,8 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
       });
       setShift(created);
       onShiftChange?.(created);
-      setReport(await fetchShiftReport(created.id));
+      onShiftOpened?.({ emissionPoint, openingCash: scaled });
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir el turno.");
     } finally {
@@ -182,7 +201,11 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+      <div
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl ${
+          active || closed ? "max-w-xl" : "max-w-md"
+        }`}
+      >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-accent-brand" aria-hidden="true" />
@@ -206,10 +229,17 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
           {!loading && !active && !closed && (
             <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
               <h3 className="text-sm font-semibold">Apertura de Turno</h3>
-              <p className="text-xs text-muted-foreground">Tenant {resolveTenantId()} · Punto {emissionPoint} · Operador {operatorName || operatorId}</p>
+              <p className="text-xs text-muted-foreground">
+                Punto {emissionPoint} · Operador {operatorName || operatorId}
+              </p>
               <label className="flex flex-col gap-1 text-xs font-medium">
                 Fondo inicial (USD)
-                <Input inputMode="decimal" value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} />
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  value={openingCash}
+                  onChange={(e) => setOpeningCash(sanitizeMoneyInput(e.target.value))}
+                />
               </label>
               <Button variant="accent" onClick={() => void handleOpen()} disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
@@ -230,11 +260,19 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
               <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Movimiento de caja chica</h3>
                 <div className="flex gap-2">
-                  <Button type="button" variant={movementType === "CASH_IN" ? "default" : "outline"} size="sm" onClick={() => setMovementType("CASH_IN")}>CASH_IN</Button>
-                  <Button type="button" variant={movementType === "CASH_OUT" ? "default" : "outline"} size="sm" onClick={() => setMovementType("CASH_OUT")}>CASH_OUT</Button>
+                  <Button type="button" variant={movementType === "CASH_IN" ? "default" : "outline"} size="sm" onClick={() => setMovementType("CASH_IN")}>Entrada</Button>
+                  <Button type="button" variant={movementType === "CASH_OUT" ? "default" : "outline"} size="sm" onClick={() => setMovementType("CASH_OUT")}>Salida</Button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1 text-xs font-medium">Monto (USD)<Input inputMode="decimal" value={movementAmount} onChange={(e) => setMovementAmount(e.target.value)} /></label>
+                  <label className="flex flex-col gap-1 text-xs font-medium">
+                    Monto (USD)
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={movementAmount}
+                      onChange={(e) => setMovementAmount(sanitizeMoneyInput(e.target.value))}
+                    />
+                  </label>
                   <label className="flex flex-col gap-1 text-xs font-medium">Razón<Input value={movementReason} onChange={(e) => setMovementReason(e.target.value)} /></label>
                 </div>
                 <Button variant="outline" onClick={() => void handleMovement()} disabled={busy}>Registrar movimiento</Button>
@@ -242,7 +280,15 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
 
               <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Cierre Definitivo Z</h3>
-                <label className="flex flex-col gap-1 text-xs font-medium">Efectivo contado (USD)<Input inputMode="decimal" value={countedCash} onChange={(e) => setCountedCash(e.target.value)} /></label>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Efectivo contado (USD)
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={countedCash}
+                    onChange={(e) => setCountedCash(sanitizeMoneyInput(e.target.value))}
+                  />
+                </label>
                 {parseMoneyInput(countedCash) != null && (
                   <p className="text-xs text-muted-foreground">
                     Diferencia: {formatScaledMoney((parseMoneyInput(countedCash) ?? 0) - (active.expected_cash ?? 0))}
@@ -270,7 +316,7 @@ export default function ShiftDrawerDialog({ open, onClose, onShiftChange }: Shif
               <ul className="flex flex-col gap-1 text-xs">
                 {report.movements.map((m, i) => (
                   <li key={m.id ?? i} className="flex items-center justify-between rounded border border-border px-2 py-1">
-                    <span>{m.movement_type} · {m.reason || "—"}</span>
+                    <span>{movementTypeLabel(m.movement_type)} · {m.reason || "—"}</span>
                     <span className="font-mono">{formatScaledMoney(m.amount)}</span>
                   </li>
                 ))}

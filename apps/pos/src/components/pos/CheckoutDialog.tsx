@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
-import { Button } from "@retail/common";
-import { PaymentForm, PaymentReceipt } from "@wearemobi/pay/ui";
+import { AlertTriangle, ArrowLeft, Check, Printer, X } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle, Button } from "@retail/common";
+import { PaymentForm } from "@wearemobi/pay/ui";
 import type {
   CustomerOption,
   PaymentMethod,
   PaymentSubmission,
-  ReceiptSummary,
 } from "@wearemobi/pay";
 import {
   WAREHOUSE_ID,
   fetchCustomers,
+  fetchTenantFiscalProfile,
   getCurrentEmissionPoint,
   isApiNetworkError,
   newOrderIdempotencyKey,
@@ -22,6 +22,7 @@ import {
   type Order,
   type OrderCheckoutRequest,
   type OrderItem,
+  type TenantFiscalProfile,
 } from "../../lib/api";
 import { enqueueOfflineSale } from "../../lib/offlineStore";
 import {
@@ -38,7 +39,11 @@ import {
 import type { CartItem } from "../../store/cart.store";
 import { useAuthStore, storedBusinessId } from "../../store/auth";
 import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
-import ThermalReceiptPrint, { type ThermalPaperWidth } from "./ThermalReceiptPrint";
+import ThermalReceiptPrint, {
+  formatMhStatus,
+  formatReceiptIssuedAt,
+  type ThermalPaperWidth,
+} from "./ThermalReceiptPrint";
 
 type DocumentType = "01" | "03";
 
@@ -60,7 +65,11 @@ interface CheckoutSuccess {
   folio?: number;
   controlNumber?: string;
   generationCode?: string;
+  selloRecibido?: string;
+  ambiente?: "00" | "01" | string;
   mhStatus?: string;
+  subtotal: number;
+  total: number;
   totalPaid: number;
   changeDue: number;
   receiptItems: { description: string; quantity: number; unitPrice: number; lineTotal: number }[];
@@ -154,7 +163,25 @@ export default function CheckoutDialog({
   });
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<CheckoutSuccess | null>(null);
+  const [showTicketView, setShowTicketView] = useState(false);
   const [receiptWidth, setReceiptWidth] = useState<ThermalPaperWidth>("80mm");
+  const [fiscalProfile, setFiscalProfile] = useState<TenantFiscalProfile | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setShowTicketView(false);
+      return;
+    }
+    let cancelled = false;
+    fetchTenantFiscalProfile()
+      .then((profile) => {
+        if (!cancelled && profile) setFiscalProfile(profile);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
   const operatorName = useAuthStore((s) => s.operatorName);
   const emissionPoint = getCurrentEmissionPoint();
   const authBusinessId = useAuthStore((s) => s.businessId ?? "");
@@ -216,10 +243,13 @@ export default function CheckoutDialog({
         ...(params.kind === "ORDER_CHECKOUT"
           ? { orderId: params.orderId, displayId: params.displayId ?? undefined }
           : {}),
-        totalPaid: totalPaidFallback,
-        changeDue: changeOnSuccess,
+        subtotal: displaySubtotal,
+        total: params.total,
+        totalPaid: roundToCent(totalPaidFallback),
+        changeDue: roundToCent(changeOnSuccess),
         receiptItems: params.receiptItems,
-        taxAmount: params.taxAmount,
+        taxAmount: params.taxAmount ?? displayTax,
+        ambiente: fiscalProfile?.ambiente,
         documentType,
         customerName: params.customerName,
         customerTaxId: params.customerTaxId,
@@ -259,14 +289,34 @@ export default function CheckoutDialog({
 
         try {
           const response = await submitOrderCheckout(activeOrder.id, payload, idempotencyKey);
+          const rawFiscal = (response.fiscal_document ?? {}) as Record<string, unknown>;
+          const paidScaled = response.total_paid
+            ? roundToCent(toScaled(Number(response.total_paid)))
+            : roundToCent(totalPaidFallback);
+          const changeScaled = response.change_amount
+            ? roundToCent(toScaled(Number(response.change_amount)))
+            : roundToCent(Math.max(0, paidScaled - payableTotal));
           setSuccess({
             orderId: response.order_id ?? activeOrder.id,
             displayId: response.display_id ?? activeOrder.display_id,
             folio: response.folio_number,
+            controlNumber:
+              typeof rawFiscal.control_number === "string" ? rawFiscal.control_number : undefined,
             generationCode: response.fiscal_document?.generation_code,
+            selloRecibido:
+              typeof rawFiscal.sello_recibido === "string"
+                ? rawFiscal.sello_recibido
+                : typeof rawFiscal.stamp === "string"
+                  ? rawFiscal.stamp
+                  : undefined,
+            ambiente:
+              typeof rawFiscal.ambiente === "string" ? rawFiscal.ambiente : fiscalProfile?.ambiente,
             mhStatus: response.fiscal_document?.mh_status,
-            totalPaid: response.total_paid ? toScaled(Number(response.total_paid)) : totalPaidFallback,
-            changeDue: response.change_amount ? toScaled(Number(response.change_amount)) : changeOnSuccess,
+            subtotal: displaySubtotal,
+            taxAmount: displayTax,
+            total: payableTotal,
+            totalPaid: paidScaled,
+            changeDue: changeScaled,
             receiptItems,
             documentType,
             customerName: customer?.name ?? activeOrder.customer_name,
@@ -321,16 +371,32 @@ export default function CheckoutDialog({
       try {
         const response = await submitCheckout(body, idempotencyKey);
         const raw = response as Record<string, unknown>;
+        const rawPaid = roundToCent(
+          typeof response.total_paid === "number" ? response.total_paid : totalPaidFallback,
+        );
+        const paidScaled = Math.max(payableTotal, rawPaid);
+        const changeScaled = roundToCent(
+          changeOnSuccess > 0 ? changeOnSuccess : Math.max(0, paidScaled - payableTotal),
+        );
         setSuccess({
           orderId: response.order_id,
           folio: response.folio_number,
           controlNumber: response.control_number,
           generationCode: typeof raw.generation_code === "string" ? raw.generation_code : undefined,
+          selloRecibido:
+            typeof raw.sello_recibido === "string"
+              ? raw.sello_recibido
+              : typeof raw.stamp === "string"
+                ? raw.stamp
+                : undefined,
+          ambiente: typeof raw.ambiente === "string" ? raw.ambiente : fiscalProfile?.ambiente,
           mhStatus: typeof raw.mh_status === "string" ? raw.mh_status : undefined,
-          totalPaid: response.total_paid ?? totalPaidFallback,
-          changeDue: changeOnSuccess,
+          subtotal: displaySubtotal,
+          taxAmount: displayTax,
+          total: payableTotal,
+          totalPaid: paidScaled,
+          changeDue: changeScaled,
           receiptItems,
-          taxAmount: taxTotal,
           documentType,
           customerName: customer?.name,
           customerTaxId: customer?.taxId,
@@ -363,19 +429,13 @@ export default function CheckoutDialog({
     }
   }
 
-  const receiptSummary: ReceiptSummary | null = success
-    ? {
-        status:
-          success.contingency || success.mhStatus === "PENDING"
-            ? "pending"
-            : "stamped",
-        documentType: success.documentType,
-        totalScaled: success.totalPaid,
-        controlNumber: success.controlNumber,
-        changeDueScaled: success.changeDue > 0 ? success.changeDue : undefined,
-        customerName: success.customerName,
-        issuedAt: success.issuedAt,
-      }
+  const receiptStatusLabel = success
+    ? success.contingency || success.mhStatus === "PENDING"
+      ? "Pendiente"
+      : formatMhStatus(success.mhStatus) ?? "Timbrado"
+    : null;
+  const receiptIssuedAt = success
+    ? formatReceiptIssuedAt(success.issuedAt) ?? success.issuedAt
     : null;
 
   return (
@@ -392,29 +452,32 @@ export default function CheckoutDialog({
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <h2 className="text-base font-bold">
-              {orderMode ? "Cobrar orden" : "Cobrar venta"}
+              {success
+                ? success.contingency
+                  ? "Venta en contingencia"
+                  : orderMode
+                    ? "Orden liquidada"
+                    : "Venta procesada"
+                : orderMode
+                  ? "Cobrar orden"
+                  : "Cobrar venta"}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {displayItemCount} ítem{displayItemCount === 1 ? "" : "s"}
-              {orderMode && activeOrder?.display_id ? ` · ${activeOrder.display_id}` : ""}
-            </p>
-            <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between gap-4">
-                <span>Subtotal</span>
-                <span>{formatScaledMoney(displaySubtotal)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span>{taxLabel}</span>
-                <span>{formatScaledMoney(displayTax)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-4 font-semibold text-foreground">
-                <span>Total</span>
-                <span>{formatScaledMoney(payableTotal)}</span>
-              </div>
-            </div>
-            {orderMode && activeOrder?.customer_name && (
-              <p className="text-[11px] text-muted-foreground">
-                {activeOrder.customer_name}
+            {success ? (
+              <p className="text-xs text-muted-foreground">
+                {typeof success.folio === "number" ? `Folio #${success.folio}` : "Comprobante emitido"}
+                {success.displayId ? ` · ${success.displayId}` : ""}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {displayItemCount} ítem{displayItemCount === 1 ? "" : "s"}
+                {orderMode && activeOrder?.display_id ? ` · ${activeOrder.display_id}` : ""}
+                {` · Subtotal ${formatScaledMoney(displaySubtotal)} · ${taxLabel} ${formatScaledMoney(displayTax)}`}
+                {orderMode && activeOrder?.customer_name ? (
+                  <>
+                    {" · "}
+                    <span className="font-medium text-foreground">{activeOrder.customer_name}</span>
+                  </>
+                ) : null}
               </p>
             )}
           </div>
@@ -432,79 +495,52 @@ export default function CheckoutDialog({
 
         <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
           {prerequisites.warnings.length > 0 && !success && (
-            <div
-              role="status"
-              className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
-            >
-              <ul className="space-y-1">
-                {prerequisites.warnings.map((warning) => (
-                  <li key={warning.code} className="flex flex-wrap items-center gap-2">
-                    <span>{warning.message}</span>
-                    {warning.code === "SHIFT_CLOSED" && onOpenShift && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="h-6 px-2 text-[11px]"
-                        onClick={onOpenShift}
-                      >
-                        Abrir caja
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+            <div className="space-y-2">
+              {prerequisites.warnings.map((warning) => (
+                <Alert key={warning.code} role="status" variant="warning">
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <AlertTitle>
+                      {warning.code === "SHIFT_CLOSED"
+                        ? "Turno de caja cerrado"
+                        : "Advertencia de cobro"}
+                    </AlertTitle>
+                    <AlertDescription>{warning.message}</AlertDescription>
+                  </div>
+                  {warning.code === "SHIFT_CLOSED" && onOpenShift && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 self-center border-amber-300 bg-card text-foreground hover:bg-amber-100/70 dark:border-amber-800 dark:hover:bg-amber-900/50"
+                      onClick={onOpenShift}
+                    >
+                      Abrir caja
+                    </Button>
+                  )}
+                </Alert>
+              ))}
             </div>
           )}
 
-          {success && receiptSummary ? (
-            <>
-              <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <div className="flex flex-col gap-0.5">
-                  <p className="text-sm font-bold">
-                    {success.contingency
-                      ? "Venta en contingencia"
-                      : orderMode
-                        ? "Orden liquidada"
-                        : "Venta procesada"}
-                  </p>
-                  <p className="text-xs">
-                    {success.contingency
-                      ? "PENDIENTE DE SINCRONIZACIÓN · se enviará al recuperar conexión"
-                      : `Total cobrado: ${formatScaledMoney(success.totalPaid)}${success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}`}
-                  </p>
-                  {success.contingency && (
-                    <p className="text-xs">
-                      Total: {formatScaledMoney(success.totalPaid)}
-                      {success.changeDue > 0 ? ` · Cambio: ${formatScaledMoney(success.changeDue)}` : ""}
-                    </p>
-                  )}
-                  {success.idempotencyKey && (
-                    <p className="text-[11px] font-mono break-all">
-                      Idempotency: {success.idempotencyKey}
-                    </p>
-                  )}
-                  {typeof success.folio === "number" && (
-                    <p className="text-xs">Folio: #{success.folio}</p>
-                  )}
-                  {success.generationCode && (
-                    <p className="text-xs break-all">Generación: {success.generationCode}</p>
-                  )}
-                  {success.controlNumber && (
-                    <p className="text-xs break-all">Control: {success.controlNumber}</p>
-                  )}
-                </div>
-              </div>
-
-              <PaymentReceipt summary={receiptSummary} onClose={onClose} />
-
+          {success ? (
+            showTicketView ? (
               <ThermalReceiptPrint
                 width={receiptWidth}
                 onWidthChange={setReceiptWidth}
                 data={{
-                  businessName: "MobiWare Retail",
-                  tenantId: resolveTenantId(),
+                  businessName:
+                    fiscalProfile?.tradeName || fiscalProfile?.legalName || "MobiWare Retail",
+                  issuerName: fiscalProfile?.legalName,
+                  issuerTradeName: fiscalProfile?.tradeName,
+                  issuerNit: fiscalProfile?.nit,
+                  issuerNrc: fiscalProfile?.nrc,
+                  issuerAddress: fiscalProfile?.address,
+                  ambiente: success.ambiente ?? fiscalProfile?.ambiente,
+                  selloRecibido: success.selloRecibido,
                   emissionPoint,
                   operatorName: operatorName || undefined,
                   documentType: success.documentType,
@@ -515,17 +551,97 @@ export default function CheckoutDialog({
                   customerTaxId: success.customerTaxId,
                   paymentMethod: success.paymentLabel,
                   items: success.receiptItems,
-                  subtotal: success.receiptItems.reduce((a, i) => a + i.lineTotal, 0),
+                  subtotal: success.subtotal,
                   taxAmount: success.taxAmount ?? 0,
-                  total:
-                    success.receiptItems.reduce((a, i) => a + i.lineTotal, 0) +
-                    (success.taxAmount ?? 0),
+                  total: success.total,
                   totalPaid: success.totalPaid,
                   changeDue: success.changeDue,
                   issuedAt: success.issuedAt,
                 }}
               />
-            </>
+            ) : (
+              <>
+                {success.contingency && (
+                  <Alert variant="warning">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <AlertTitle>Venta en contingencia</AlertTitle>
+                      <AlertDescription>
+                        PENDIENTE DE SINCRONIZACIÓN · se enviará al recuperar conexión
+                      </AlertDescription>
+                      {success.idempotencyKey && (
+                        <p className="pt-0.5 font-mono text-[11px] break-all opacity-75">
+                          Idempotency: {success.idempotencyKey}
+                        </p>
+                      )}
+                    </div>
+                  </Alert>
+                )}
+
+                <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-col gap-0.5">
+                      <h3 className="text-sm font-semibold">Comprobante</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {success.documentType === "03" ? "Crédito Fiscal" : "Consumidor Final"}
+                      </p>
+                    </div>
+                    <span
+                      data-testid="receipt-status"
+                      className={
+                        receiptStatusLabel === "Timbrado"
+                          ? "rounded-full bg-foreground px-3 py-1 text-xs font-semibold text-background"
+                          : "rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground"
+                      }
+                    >
+                      {receiptStatusLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1 rounded-xl bg-muted px-4 py-3">
+                    <p className="text-xs text-muted-foreground">Total cobrado</p>
+                    <p className="text-3xl font-semibold tabular-nums" data-testid="receipt-total">
+                      {formatScaledMoney(success.totalPaid)}
+                    </p>
+                    {success.changeDue > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Vuelto: <span className="font-semibold text-foreground">{formatScaledMoney(success.changeDue)}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                    {success.controlNumber && (
+                      <div className="rounded-lg border border-border px-3 py-2">
+                        <dt className="text-muted-foreground">Número de Control</dt>
+                        <dd className="font-mono text-xs break-all">{success.controlNumber}</dd>
+                      </div>
+                    )}
+                    {success.generationCode && (
+                      <div className="rounded-lg border border-border px-3 py-2">
+                        <dt className="text-muted-foreground">Código de Generación</dt>
+                        <dd className="font-mono text-xs break-all">{success.generationCode}</dd>
+                      </div>
+                    )}
+                    {success.customerName && (
+                      <div className="rounded-lg border border-border px-3 py-2">
+                        <dt className="text-muted-foreground">Cliente</dt>
+                        <dd className="font-medium">{success.customerName}</dd>
+                      </div>
+                    )}
+                    {receiptIssuedAt && (
+                      <div className="rounded-lg border border-border px-3 py-2">
+                        <dt className="text-muted-foreground">Emitido</dt>
+                        <dd className="font-medium">{receiptIssuedAt}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              </>
+            )
           ) : (
             <>
               <PaymentForm
@@ -538,6 +654,43 @@ export default function CheckoutDialog({
             </>
           )}
         </div>
+
+        {success && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+            {showTicketView ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="default"
+                className="px-4 font-semibold"
+                onClick={() => setShowTicketView(false)}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Volver al comprobante
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="default"
+                className="px-4 font-semibold"
+                onClick={() => setShowTicketView(true)}
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Imprimir Ticket
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="default"
+              className="px-4 font-semibold"
+              onClick={onClose}
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Listo / Cerrar
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

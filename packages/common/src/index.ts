@@ -33,6 +33,8 @@ export { formatMoney } from "./utils/format";
 
 // Shared shadcn-style UI (Option A)
 export { cn } from "./ui/cn";
+export { Alert, AlertTitle, AlertDescription, alertVariants } from "./ui/Alert";
+export type { AlertProps } from "./ui/Alert";
 export { Button, buttonVariants } from "./ui/Button";
 export type { ButtonProps } from "./ui/Button";
 export { Badge, badgeVariants } from "./ui/Badge";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, Trash2, X, Send } from "lucide-react";
+import { ArrowRight, Send, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button, QuantityStepper } from "@retail/common";
 import {
   formatScaledMoney,
@@ -27,6 +27,7 @@ import PresaleConfirmDialog from "./PresaleConfirmDialog";
 interface CartPanelProps {
   items: CartItem[];
   onCheckout: () => void;
+  onPresaleCreated?: () => void;
   onClose?: () => void;
   variant?: "sidebar" | "drawer";
   subtotal?: number;
@@ -38,6 +39,7 @@ interface CartPanelProps {
 export default function CartPanel({
   items,
   onCheckout,
+  onPresaleCreated,
   onClose,
   variant = "sidebar",
   subtotal: subtotalProp,
@@ -85,6 +87,7 @@ export default function CartPanel({
       setPresaleDisplayId(resolvedDisplayId);
       setPresaleOpen(true);
       clear();
+      onPresaleCreated?.();
     } catch (err) {
       setPresaleError(err instanceof Error ? err.message : "No se pudo enviar a caja.");
     } finally {
@@ -209,6 +212,7 @@ export default function CartPanel({
             onClick={onCheckout}
           >
             Cobrar
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
           <Button
             variant="outline"

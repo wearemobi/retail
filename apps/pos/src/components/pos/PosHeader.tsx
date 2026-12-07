@@ -217,25 +217,13 @@ export default function PosHeader({
               </button>
             ))}
           </div>
-
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => onSearchSubmit(search)}
-            className="h-7"
-            aria-label="Buscar por SKU"
-            title="Buscar por SKU o código de barras"
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>SKU</span>
-          </Button>
         </>
       }
       theme={theme}
       onToggleTheme={onToggleTheme}
       onLogout={logout}
       bottomSlot={
-        <div className="relative">
+        <div className="relative flex items-center">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -252,8 +240,22 @@ export default function PosHeader({
             }}
             placeholder="Buscar producto o escanear código…"
             aria-label="Buscar producto o escanear código"
-            className="pl-9 focus-visible:ring-accent-brand"
+            className={cn(
+              "pl-9 focus-visible:ring-accent-brand",
+              search.trim().length > 0 && "pr-24",
+            )}
           />
+          {search.trim().length > 0 && (
+            <Button
+              type="button"
+              variant="accent"
+              size="xs"
+              onClick={() => onSearchSubmit(search)}
+              className="absolute right-1.5 h-7 px-2.5"
+            >
+              Agregar
+            </Button>
+          )}
         </div>
       }
     />

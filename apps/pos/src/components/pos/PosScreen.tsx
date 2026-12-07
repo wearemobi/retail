@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ShoppingCart, Star } from "lucide-react";
-import { Button, playAdd, type SatelliteTheme } from "@retail/common";
+import { AlertCircle, AlertTriangle, ShoppingCart, Star } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle, Button, playAdd, type SatelliteTheme } from "@retail/common";
 import {
   calculateCart,
   fetchBusinesses,
@@ -25,6 +25,7 @@ import { resolveCartTotals, useCartStore } from "../../store/cart.store";
 import { resolveTaxConfig } from "../../lib/tax";
 import {
   QUANTITY_SCALE,
+  formatScaledMoney,
   formatScaledQuantity,
   toScaled,
 } from "../../lib/quantity";
@@ -104,6 +105,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const [error, setError] = useState("");
   const [scanError, setScanError] = useState("");
   const [scanNotice, setScanNotice] = useState("");
+  const [shiftNotice, setShiftNotice] = useState("");
   const [search, setSearch] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -482,7 +484,10 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         cartCount={items.length}
         cartTotal={total}
         pendingOrdersCount={pendingOrdersCount}
-        onOpenOrders={() => setOrdersOpen(true)}
+        onOpenOrders={() => {
+          refreshOrders();
+          setOrdersOpen(true);
+        }}
         businesses={businesses}
         activeBusinessId={activeBusinessId}
         onBusinessChange={setBusinessId}
@@ -548,6 +553,16 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             </button>
           </div>
 
+          {shiftNotice && (
+            <div
+              role="note"
+              data-testid="shift-opened-notice"
+              className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
+            >
+              {shiftNotice}
+            </div>
+          )}
+
           {scanNotice && (
             <div
               role="status"
@@ -568,30 +583,47 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           )}
 
           {checkoutPrerequisites.warnings.some((warning) => warning.code === "SHIFT_CLOSED") && (
-            <div
+            <Alert
               data-testid="shift-closed-warning"
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+              role="note"
+              variant="warning"
+              className="mb-3"
             >
-              <span>No hay un turno de caja abierto. Puedes abrir caja antes de cobrar.</span>
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <AlertTitle>Turno de caja cerrado</AlertTitle>
+                <AlertDescription>
+                  No hay un turno de caja abierto. Puedes abrir caja antes de cobrar.
+                </AlertDescription>
+              </div>
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
-                className="h-7 px-2 text-[11px]"
+                size="sm"
+                className="shrink-0 self-center border-amber-300 bg-card text-foreground hover:bg-amber-100/70 dark:border-amber-800 dark:hover:bg-amber-900/50"
                 onClick={() => setShiftOpen(true)}
               >
                 Abrir caja
               </Button>
-            </div>
+            </Alert>
           )}
 
           {checkoutPrerequisites.warnings.some((warning) => warning.code === "INSUFFICIENT_STOCK") && (
-            <div
-              role="status"
-              className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
-            >
-              {checkoutPrerequisites.warnings.find((warning) => warning.code === "INSUFFICIENT_STOCK")?.message}
-            </div>
+            <Alert role="status" variant="warning" className="mb-3">
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <AlertTitle>Stock insuficiente</AlertTitle>
+                <AlertDescription>
+                  {checkoutPrerequisites.warnings.find((warning) => warning.code === "INSUFFICIENT_STOCK")?.message}
+                </AlertDescription>
+              </div>
+            </Alert>
           )}
 
           {error && (
@@ -616,6 +648,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           <CartPanel
             items={items}
             onCheckout={openWalkInCheckout}
+            onPresaleCreated={refreshOrders}
             subtotal={totals.subtotal}
             taxTotal={totals.taxTotal}
             total={totals.grandTotal}
@@ -645,6 +678,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             setCartOpen(false);
             openWalkInCheckout();
           }}
+          onPresaleCreated={refreshOrders}
           subtotal={totals.subtotal}
           taxTotal={totals.taxTotal}
           total={totals.grandTotal}
@@ -685,6 +719,12 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         open={shiftOpen}
         onClose={() => setShiftOpen(false)}
         onShiftChange={setCurrentShift}
+        onShiftOpened={({ emissionPoint, openingCash }) => {
+          setShiftNotice(
+            `Caja abierta en ${emissionPoint} · Fondo inicial ${formatScaledMoney(openingCash)}`,
+          );
+          window.setTimeout(() => setShiftNotice(""), 4500);
+        }}
       />
 
       <OfflineQueueDrawer

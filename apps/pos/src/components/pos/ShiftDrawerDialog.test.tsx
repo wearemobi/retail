@@ -48,14 +48,19 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
   });
   afterEach(() => cleanup());
 
-  it("opens a shift with 10^-4 scaled opening cash", async () => {
+  it("opens a shift with 10^-4 scaled opening cash, closes automatically and notifies (SPEC-WRTL17)", async () => {
     shiftApi.openShift.mockResolvedValue({ ...openShift, opening_cash: 150000 });
     shiftApi.fetchCurrentShift.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...openShift, opening_cash: 150000 });
+    const onClose = vi.fn();
+    const onShiftOpened = vi.fn();
 
-    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    render(<ShiftDrawerDialog open onClose={onClose} onShiftOpened={onShiftOpened} />);
 
+    expect(screen.queryByText(/Tenant t1/i)).not.toBeInTheDocument();
     const input = await screen.findByLabelText(/Fondo inicial/i);
-    fireEvent.change(input, { target: { value: "15.00" } });
+    // Rejects non-numeric letters
+    fireEvent.change(input, { target: { value: "abc15.00xyz" } });
+    expect((input as HTMLInputElement).value).toBe("15.00");
     fireEvent.click(screen.getByRole("button", { name: /Abrir caja/i }));
 
     await waitFor(() => expect(shiftApi.openShift).toHaveBeenCalled());
@@ -64,14 +69,19 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
       opening_cash: 150000,
       emission_point: "M001",
     });
+    expect(onShiftOpened).toHaveBeenCalledWith({ emissionPoint: "M001", openingCash: 150000 });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("registers CASH_IN movement in 10^-4 scale", async () => {
+  it("registers CASH_IN movement in 10^-4 scale with Spanish labels", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
     shiftApi.recordShiftMovement.mockResolvedValue({ shift: openShift, movement: { id: "m1" } });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Cierre Definitivo Z/i);
+    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salida" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Monto \(USD\)/i), { target: { value: "2.50" } });
     fireEvent.change(screen.getByLabelText(/Razón/i), { target: { value: "Cambio" } });
@@ -131,6 +141,46 @@ describe("ThermalReceiptPrint (SPEC-WRTL4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "58mm" }));
     expect(onWidthChange).toHaveBeenCalledWith("58mm");
     expect(screen.getByText(/DTE-01-M001-000000000000001/)).toBeInTheDocument();
-    expect(screen.getByText(/consultaPublica/)).toBeInTheDocument();
+    expect(screen.getByText(/Escanea para verificar en MH/i)).toBeInTheDocument();
+    expect(screen.queryByText(/consultaPublica/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tenant:/)).not.toBeInTheDocument();
+  });
+
+  it("renders local SVG QR, fiscal issuer header, Spanish MH status and stamp (SPEC-WRTL19)", () => {
+    const { container } = render(
+      <ThermalReceiptPrint
+        width="58mm"
+        onWidthChange={vi.fn()}
+        data={{
+          issuerTradeName: "Café Mobi",
+          issuerName: "Mobi S.A. de C.V.",
+          issuerNit: "0614-010126-101-1",
+          issuerNrc: "123456-7",
+          issuerAddress: "San Salvador",
+          ambiente: "00",
+          selloRecibido: "QAMOCKSELLO999",
+          mhStatus: "PENDING",
+          documentType: "03",
+          controlNumber: "DTE-03-M001-000000000000002",
+          generationCode: "UUID-GEN-001",
+          items: [{ description: "Capuccino", quantity: 10000, unitPrice: 30000, lineTotal: 30000 }],
+          subtotal: 30000,
+          taxAmount: 3900,
+          total: 33900,
+          totalPaid: 40000,
+          changeDue: 6100,
+          issuedAt: "2026-12-07T18:09:38.250Z",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Café Mobi")).toBeInTheDocument();
+    expect(screen.getByText(/NIT: 0614-010126-101-1/)).toBeInTheDocument();
+    expect(screen.getByText(/NRC: 123456-7/)).toBeInTheDocument();
+    expect(screen.getByText(/Sello de Recepción: QAMOCKSELLO999/)).toBeInTheDocument();
+    expect(screen.getByText(/MH: Pendiente de transmisión/)).toBeInTheDocument();
+    expect(container.querySelector("img[src*='qrserver']")).toBeNull();
+    expect(container.querySelector("footer svg")).not.toBeNull();
+    expect(screen.queryByText(/2026-12-07T18:09:38/)).not.toBeInTheDocument();
   });
 });
