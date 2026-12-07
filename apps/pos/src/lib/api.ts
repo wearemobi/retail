@@ -177,6 +177,115 @@ export interface CashShiftReport {
   movement_count?: number;
 }
 
+export interface CalculateCartItemInput {
+  sku: string;
+  description?: string;
+  quantity: number;
+  unit_price: number;
+  discount_amount?: number;
+}
+
+export interface CartQuote {
+  subtotal: number;
+  taxTotal: number;
+  discountTotal: number;
+  totalAmount: number;
+}
+
+function toScaledInt(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return Math.trunc(parsed);
+  }
+  return 0;
+}
+
+function normalizeCartQuote(payload: unknown): CartQuote {
+  const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+  const cart = record.cart && typeof record.cart === "object"
+    ? (record.cart as Record<string, unknown>)
+    : record;
+  return {
+    subtotal: toScaledInt(cart.subtotal),
+    taxTotal: toScaledInt(cart.tax_total ?? cart.taxTotal),
+    discountTotal: toScaledInt(cart.discount_total ?? cart.discountTotal),
+    totalAmount: toScaledInt(cart.total_amount ?? cart.totalAmount),
+  };
+}
+
+/**
+ * Calculates cart totals authoritatively via wared (`POST /v1/pos/calculate`).
+ * Pass an AbortSignal to cancel stale requests when the cart changes.
+ */
+export async function calculateCart(
+  items: CalculateCartItemInput[],
+  customerId?: string,
+  signal?: AbortSignal,
+): Promise<CartQuote> {
+  const tenantId = resolveTenantId();
+  const token = useAuthStore.getState().token;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-Id": tenantId,
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${API_BASE_URL}/v1/pos/calculate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      customer_id: customerId || undefined,
+      items,
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "No se pudo calcular el carrito."));
+  }
+
+  const payload: unknown = await response.json();
+  return normalizeCartQuote(payload);
+}
+
+let cachedCountryCode: string | null = null;
+let cachedCountryCodeTenant = "";
+
+/**
+ * Resolves the tenant country code from the organization profile.
+ * Cached per tenant to avoid blocking cart interactions.
+ */
+export async function fetchTenantCountryCode(): Promise<string> {
+  const tenantId = resolveTenantId();
+  if (cachedCountryCode !== null && cachedCountryCodeTenant === tenantId) {
+    return cachedCountryCode;
+  }
+
+  const { data, error } = await looseGetApi.GET("/v1/organization", {
+    params: {
+      header: { "X-Tenant-Id": tenantId },
+      query: {},
+    },
+  });
+
+  if (error || !data || typeof data !== "object") {
+    return "";
+  }
+
+  const record = data as { country_code?: unknown };
+  const countryCode = typeof record.country_code === "string" ? record.country_code : "";
+  cachedCountryCode = countryCode;
+  cachedCountryCodeTenant = tenantId;
+  return countryCode;
+}
+
+/** @internal test-only reset for country-code cache. */
+export function _resetTenantCountryCodeCache(): void {
+  cachedCountryCode = null;
+  cachedCountryCodeTenant = "";
+}
+
 export const RETAIL_APP_ID = "ware-retail";
 
 export async function fetchCashiers(): Promise<Cashier[]> {
@@ -198,6 +307,7 @@ type LooseGetClient = {
     },
   ) => Promise<{ data?: unknown; error?: unknown }>;
 };
+
 
 export interface FetchProductsOptions {
   categoryId?: string;

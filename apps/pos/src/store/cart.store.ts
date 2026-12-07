@@ -12,14 +12,26 @@ export interface CartItem {
   taxType: TaxType;
 }
 
+export interface CartServerQuote {
+  subtotal: number;
+  taxTotal: number;
+  grandTotal: number;
+}
+
 interface CartState {
   items: CartItem[];
+  /** Tenant tax rate in basis points used for local (offline/fallback) calculation. */
+  taxRateBps: number;
+  /** Authoritative totals returned by POST /v1/pos/calculate (online). */
+  serverQuote: CartServerQuote | null;
   addItem: (product: Product, quantity?: number) => void;
   removeItem: (sku: string) => void;
   setQuantity: (sku: string, scaledQuantity: number) => void;
   increment: (sku: string) => void;
   decrement: (sku: string) => void;
   clear: () => void;
+  setTaxRateBps: (rateBps: number) => void;
+  setServerQuote: (quote: CartServerQuote | null) => void;
 }
 
 export function cartLineTotal(item: CartItem): number {
@@ -38,18 +50,58 @@ export function roundToCent(scaled: number): number {
   return Math.round(scaled / 100) * 100;
 }
 
-export function cartGrandTotal(items: CartItem[]): number {
-  const subtotal = cartSubtotal(items);
-  const rawTax = items.reduce(
+function cartLocalRawTax(items: CartItem[], taxRateBps: number): number {
+  return items.reduce(
     (total, item) =>
-      item.taxType === "TAXABLE" ? total + Math.round((cartLineTotal(item) * 13) / 100) : total,
+      item.taxType === "TAXABLE"
+        ? total + Math.round((cartLineTotal(item) * taxRateBps) / 10000)
+        : total,
     0,
   );
-  return roundToCent(subtotal + rawTax);
 }
 
-export function cartTaxTotal(items: CartItem[]): number {
-  return cartGrandTotal(items) - cartSubtotal(items);
+/**
+ * Local (offline/fallback) tax total using the tenant jurisdiction rate.
+ * `taxRateBps` is expressed in basis points (1300 = 13%).
+ */
+export function cartTaxTotal(items: CartItem[], taxRateBps = 0): number {
+  return roundToCent(cartSubtotal(items) + cartLocalRawTax(items, taxRateBps)) - cartSubtotal(items);
+}
+
+export function cartGrandTotal(items: CartItem[], taxRateBps = 0): number {
+  const subtotal = cartSubtotal(items);
+  return roundToCent(subtotal + cartLocalRawTax(items, taxRateBps));
+}
+
+export interface CartTotals {
+  subtotal: number;
+  taxTotal: number;
+  grandTotal: number;
+}
+
+/**
+ * Resolves cart totals preferring the server-authoritative quote when present,
+ * falling back to local integer arithmetic with the tenant tax rate.
+ */
+export function resolveCartTotals(
+  items: CartItem[],
+  taxRateBps: number,
+  serverQuote: CartServerQuote | null,
+): CartTotals {
+  if (serverQuote && items.length > 0) {
+    return {
+      subtotal: serverQuote.subtotal,
+      taxTotal: serverQuote.taxTotal,
+      grandTotal: serverQuote.grandTotal,
+    };
+  }
+  const subtotal = cartSubtotal(items);
+  const grandTotal = cartGrandTotal(items, taxRateBps);
+  return {
+    subtotal,
+    taxTotal: grandTotal - subtotal,
+    grandTotal,
+  };
 }
 
 export function cartStep(item: CartItem): number {
@@ -58,6 +110,8 @@ export function cartStep(item: CartItem): number {
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
+  taxRateBps: 0,
+  serverQuote: null,
 
   addItem: (product, quantity = QUANTITY_SCALE) => {
     const sku = product.sku ?? "";
@@ -69,6 +123,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       const existing = state.items.find((item) => item.sku === sku);
       if (existing) {
         return {
+          serverQuote: null,
           items: state.items.map((item) =>
             item.sku === sku
               ? { ...item, quantity: item.quantity + incoming, taxType: normalizeTaxType(product.tax_type) }
@@ -77,6 +132,7 @@ export const useCartStore = create<CartState>((set, get) => ({
         };
       }
       return {
+        serverQuote: null,
         items: [
           ...state.items,
           {
@@ -94,7 +150,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   removeItem: (sku) =>
-    set((state) => ({ items: state.items.filter((item) => item.sku !== sku) })),
+    set((state) => ({ items: state.items.filter((item) => item.sku !== sku), serverQuote: null })),
 
   setQuantity: (sku, scaledQuantity) => {
     const next = Math.round(scaledQuantity);
@@ -103,6 +159,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       return;
     }
     set((state) => ({
+      serverQuote: null,
       items: state.items.map((item) =>
         item.sku === sku ? { ...item, quantity: next } : item,
       ),
@@ -121,5 +178,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     get().setQuantity(sku, item.quantity - cartStep(item));
   },
 
-  clear: () => set({ items: [] }),
+  clear: () => set({ items: [], serverQuote: null }),
+  setTaxRateBps: (taxRateBps) => set({ taxRateBps }),
+  setServerQuote: (serverQuote) => set({ serverQuote }),
 }));

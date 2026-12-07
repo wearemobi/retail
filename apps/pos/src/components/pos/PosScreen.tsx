@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ShoppingCart, Star } from "lucide-react";
 import { Button, playAdd, type SatelliteTheme } from "@retail/common";
 import {
+  calculateCart,
   fetchBusinesses,
   fetchPendingRetailOrders,
   fetchProductBySku,
   fetchProducts,
+  fetchTenantCountryCode,
+  isApiNetworkError,
   resolveProductByBarcode,
   resolveTenantId,
   syncOfflineSalesQueue,
@@ -18,7 +21,8 @@ import {
 } from "../../lib/api";
 import { listOfflineSales } from "../../lib/offlineStore";
 import { storedBusinessId, useAuthStore } from "../../store/auth";
-import { cartGrandTotal, useCartStore } from "../../store/cart.store";
+import { resolveCartTotals, useCartStore } from "../../store/cart.store";
+import { resolveTaxConfig } from "../../lib/tax";
 import {
   QUANTITY_SCALE,
   formatScaledQuantity,
@@ -128,7 +132,81 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
   const clear = useCartStore((state) => state.clear);
-  const total = cartGrandTotal(items);
+  const taxRateBps = useCartStore((state) => state.taxRateBps);
+  const serverQuote = useCartStore((state) => state.serverQuote);
+  const setTaxRateBps = useCartStore((state) => state.setTaxRateBps);
+  const setServerQuote = useCartStore((state) => state.setServerQuote);
+  const [taxLabel, setTaxLabel] = useState("Impuestos");
+  const quoteRequestId = useRef(0);
+
+  const totals = resolveCartTotals(items, taxRateBps, serverQuote);
+  const total = totals.grandTotal;
+
+  // Resolve tenant tax config (country_code) once per mount.
+  useEffect(() => {
+    let cancelled = false;
+    fetchTenantCountryCode()
+      .then((countryCode) => {
+        if (cancelled) return;
+        const config = resolveTaxConfig(countryCode);
+        setTaxLabel(config.label);
+        setTaxRateBps(config.rateBps);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const fallback = resolveTaxConfig(null);
+        setTaxLabel(fallback.label);
+        setTaxRateBps(fallback.rateBps);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setTaxRateBps]);
+
+  // Debounced authoritative cart calculation (POST /v1/pos/calculate).
+  useEffect(() => {
+    if (items.length === 0) {
+      setServerQuote(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const requestId = ++quoteRequestId.current;
+    const timer = window.setTimeout(() => {
+      void calculateCart(
+        items.map((item) => ({
+          sku: item.sku,
+          description: item.name,
+          quantity: item.quantity,
+          unit_price: item.unitPrice,
+          discount_amount: 0,
+        })),
+        undefined,
+        controller.signal,
+      )
+        .then((quote) => {
+          if (controller.signal.aborted || quoteRequestId.current !== requestId) return;
+          setServerQuote({
+            subtotal: quote.subtotal,
+            taxTotal: quote.taxTotal,
+            grandTotal: quote.totalAmount,
+          });
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted || quoteRequestId.current !== requestId) return;
+          if (isApiNetworkError(err)) {
+            setServerQuote(null);
+            return;
+          }
+          setServerQuote(null);
+        });
+    }, 200);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [items, setServerQuote]);
 
   const insufficientStockSkus = items
     .filter((item) => {
@@ -535,7 +613,14 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         </main>
 
         <aside className="hidden w-[380px] shrink-0 border-l border-border bg-card/40 lg:block">
-          <CartPanel items={items} onCheckout={openWalkInCheckout} />
+          <CartPanel
+            items={items}
+            onCheckout={openWalkInCheckout}
+            subtotal={totals.subtotal}
+            taxTotal={totals.taxTotal}
+            total={totals.grandTotal}
+            taxLabel={taxLabel}
+          />
         </aside>
       </div>
 
@@ -560,6 +645,10 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             setCartOpen(false);
             openWalkInCheckout();
           }}
+          subtotal={totals.subtotal}
+          taxTotal={totals.taxTotal}
+          total={totals.grandTotal}
+          taxLabel={taxLabel}
         />
       )}
 
@@ -580,6 +669,9 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         open={checkoutOpen}
         items={items}
         total={total}
+        subtotal={totals.subtotal}
+        taxTotal={totals.taxTotal}
+        taxLabel={taxLabel}
         activeOrder={activeOrder}
         orderItems={activeOrderItems}
         onClose={closeCheckout}

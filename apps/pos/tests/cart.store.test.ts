@@ -5,6 +5,7 @@ import {
   cartLineTotal,
   cartSubtotal,
   cartTaxTotal,
+  resolveCartTotals,
   useCartStore,
 } from "../src/store/cart.store";
 
@@ -133,22 +134,22 @@ describe("cart store — 10^-4 quantities", () => {
     expect(cartLineTotal(item)).toBe(180000);
   });
 
-  it("charges 13% IVA only on TAXABLE lines", () => {
+  it("charges tax only on TAXABLE lines using the provided rate", () => {
     useCartStore.getState().addItem(taxableProduct);
     useCartStore.getState().addItem(exemptProduct);
     useCartStore.getState().addItem(nonSubjectProduct);
     const items = useCartStore.getState().items;
 
     expect(cartSubtotal(items)).toBe(40000);
-    expect(cartTaxTotal(items)).toBe(1300);
-    expect(cartGrandTotal(items)).toBe(41300);
+    expect(cartTaxTotal(items, 1300)).toBe(1300);
+    expect(cartGrandTotal(items, 1300)).toBe(41300);
     expect(items.find((item) => item.sku === "SKU-EXEMPT")?.taxType).toBe("EXEMPT");
     expect(items.find((item) => item.sku === "SKU-NON-SUBJECT")?.taxType).toBe("NON_SUBJECT");
   });
 });
 
 describe("cart store — SPEC-WRTL16 sub-cent rounding", () => {
-  it("rounds $0.50 + 13% IVA to $0.57 at whole-cent precision", () => {
+  it("rounds $0.50 + 13% tax to $0.57 at whole-cent precision (rateBps=1300)", () => {
     useCartStore.getState().clear();
     const fiftyCentsTaxable = {
       sku: "SKU-050",
@@ -163,7 +164,53 @@ describe("cart store — SPEC-WRTL16 sub-cent rounding", () => {
     const items = useCartStore.getState().items;
 
     expect(cartSubtotal(items)).toBe(5000);
-    expect(cartTaxTotal(items)).toBe(700);
-    expect(cartGrandTotal(items)).toBe(5700);
+    expect(cartTaxTotal(items, 1300)).toBe(700);
+    expect(cartGrandTotal(items, 1300)).toBe(5700);
   });
 });
+
+describe("cart store — SPEC-WRTL20 dynamic tax rate", () => {
+  it("computes SV rate (1300 bps) for taxable items and ignores EXEMPT", () => {
+    useCartStore.getState().addItem(taxableProduct);
+    useCartStore.getState().addItem(exemptProduct);
+    const items = useCartStore.getState().items;
+
+    expect(cartSubtotal(items)).toBe(30000);
+    expect(cartTaxTotal(items, 1300)).toBe(1300);
+    expect(cartGrandTotal(items, 1300)).toBe(31300);
+  });
+
+  it("computes HN rate (1500 bps) for taxable items", () => {
+    useCartStore.getState().addItem(taxableProduct);
+    const items = useCartStore.getState().items;
+
+    expect(cartSubtotal(items)).toBe(10000);
+    expect(cartTaxTotal(items, 1500)).toBe(1500);
+    expect(cartGrandTotal(items, 1500)).toBe(11500);
+  });
+
+  it("returns zero tax for EXEMPT-only carts regardless of rate", () => {
+    useCartStore.getState().addItem(exemptProduct);
+    const items = useCartStore.getState().items;
+
+    expect(cartTaxTotal(items, 1500)).toBe(0);
+    expect(cartGrandTotal(items, 1500)).toBe(20000);
+  });
+
+  it("resolveCartTotals prefers server quote when present", () => {
+    useCartStore.getState().addItem(taxableProduct);
+    const items = useCartStore.getState().items;
+
+    const totals = resolveCartTotals(items, 1300, { subtotal: 10000, taxTotal: 1300, grandTotal: 11300 });
+    expect(totals).toEqual({ subtotal: 10000, taxTotal: 1300, grandTotal: 11300 });
+  });
+
+  it("resolveCartTotals falls back to local rate when server quote is missing", () => {
+    useCartStore.getState().addItem(taxableProduct);
+    const items = useCartStore.getState().items;
+
+    const totals = resolveCartTotals(items, 1500, null);
+    expect(totals).toEqual({ subtotal: 10000, taxTotal: 1500, grandTotal: 11500 });
+  });
+});
+
