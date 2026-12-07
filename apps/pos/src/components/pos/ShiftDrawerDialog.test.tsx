@@ -48,14 +48,19 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
   });
   afterEach(() => cleanup());
 
-  it("opens a shift with 10^-4 scaled opening cash", async () => {
+  it("opens a shift with 10^-4 scaled opening cash, closes automatically and notifies (SPEC-WRTL17)", async () => {
     shiftApi.openShift.mockResolvedValue({ ...openShift, opening_cash: 150000 });
     shiftApi.fetchCurrentShift.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...openShift, opening_cash: 150000 });
+    const onClose = vi.fn();
+    const onShiftOpened = vi.fn();
 
-    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    render(<ShiftDrawerDialog open onClose={onClose} onShiftOpened={onShiftOpened} />);
 
+    expect(screen.queryByText(/Tenant t1/i)).not.toBeInTheDocument();
     const input = await screen.findByLabelText(/Fondo inicial/i);
-    fireEvent.change(input, { target: { value: "15.00" } });
+    // Rejects non-numeric letters
+    fireEvent.change(input, { target: { value: "abc15.00xyz" } });
+    expect((input as HTMLInputElement).value).toBe("15.00");
     fireEvent.click(screen.getByRole("button", { name: /Abrir caja/i }));
 
     await waitFor(() => expect(shiftApi.openShift).toHaveBeenCalled());
@@ -64,14 +69,19 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
       opening_cash: 150000,
       emission_point: "M001",
     });
+    expect(onShiftOpened).toHaveBeenCalledWith({ emissionPoint: "M001", openingCash: 150000 });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("registers CASH_IN movement in 10^-4 scale", async () => {
+  it("registers CASH_IN movement in 10^-4 scale with Spanish labels", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
     shiftApi.recordShiftMovement.mockResolvedValue({ shift: openShift, movement: { id: "m1" } });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Cierre Definitivo Z/i);
+    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salida" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Monto \(USD\)/i), { target: { value: "2.50" } });
     fireEvent.change(screen.getByLabelText(/Razón/i), { target: { value: "Cambio" } });

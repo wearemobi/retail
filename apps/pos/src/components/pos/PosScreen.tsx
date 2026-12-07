@@ -25,6 +25,7 @@ import { resolveCartTotals, useCartStore } from "../../store/cart.store";
 import { resolveTaxConfig } from "../../lib/tax";
 import {
   QUANTITY_SCALE,
+  formatScaledMoney,
   formatScaledQuantity,
   toScaled,
 } from "../../lib/quantity";
@@ -104,6 +105,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const [error, setError] = useState("");
   const [scanError, setScanError] = useState("");
   const [scanNotice, setScanNotice] = useState("");
+  const [shiftNotice, setShiftNotice] = useState("");
   const [search, setSearch] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -548,6 +550,16 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             </button>
           </div>
 
+          {shiftNotice && (
+            <div
+              role="note"
+              data-testid="shift-opened-notice"
+              className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
+            >
+              {shiftNotice}
+            </div>
+          )}
+
           {scanNotice && (
             <div
               role="status"
@@ -702,6 +714,12 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         open={shiftOpen}
         onClose={() => setShiftOpen(false)}
         onShiftChange={setCurrentShift}
+        onShiftOpened={({ emissionPoint, openingCash }) => {
+          setShiftNotice(
+            `Caja abierta en ${emissionPoint} · Fondo inicial ${formatScaledMoney(openingCash)}`,
+          );
+          window.setTimeout(() => setShiftNotice(""), 4500);
+        }}
       />
 
       <OfflineQueueDrawer
