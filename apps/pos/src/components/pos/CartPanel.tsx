@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, Trash2, X, Send } from "lucide-react";
+import { ArrowRight, Send, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button, QuantityStepper } from "@retail/common";
 import {
   formatScaledMoney,
@@ -212,6 +212,7 @@ export default function CartPanel({
             onClick={onCheckout}
           >
             Cobrar
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
           <Button
             variant="outline"

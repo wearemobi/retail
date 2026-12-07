@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Package, Plus, Refrigerator, Snowflake, Star } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardFooter, CardHeader } from "@retail/common";
+import { Badge, Button, Card, CardFooter, CardHeader } from "@retail/common";
 import { fetchVaultDownloadUrl, productUnitPrice, type Product } from "../../lib/api";
 import {
   formatScaledMoney,
@@ -82,86 +82,105 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
 
         return (
           <li key={`${sku || "product"}-${index}`}>
-            <Card className="flex h-full flex-col">
-              <CardHeader className="p-3 pb-1.5">
-                <span className="relative mb-2 flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-muted">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={product.name ?? "Producto"}
-                      loading="lazy"
-                      className="h-full w-full object-contain p-1.5"
-                      onError={() =>
-                        setFailedImages((current) =>
-                          current[key] ? current : { ...current, [key]: true },
-                        )
-                      }
-                    />
-                  ) : (
-                    <Package className="h-9 w-9 text-muted-foreground" aria-hidden="true" />
-                  )}
-                  {product.is_favorite && (
-                    <Badge
-                      variant="accent"
-                      className="absolute top-1 right-1 shrink-0 text-[10px]"
-                    >
-                      <Star className="h-3 w-3" aria-hidden="true" />
-                      Favorito
-                    </Badge>
-                  )}
-                </span>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="line-clamp-2 text-sm leading-tight font-semibold">
-                    {product.name ?? "Producto"}
-                  </span>
-                  {hasStock &&
-                    (outOfStock ? (
-                      <Badge variant="destructive" className="shrink-0 text-[10px]">
-                        Agotado
-                      </Badge>
+            <Card className="@container flex h-full flex-col">
+              <CardHeader className="flex-1 p-3 pb-2">
+                <div className="flex flex-col gap-2.5 @[270px]:flex-row @[270px]:items-start @[270px]:gap-3">
+                  <span
+                    className={`relative flex h-28 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/50 @[270px]:h-20 @[270px]:w-20 ${
+                      imageUrl ? "bg-muted/40 dark:bg-white/95" : "bg-muted/60"
+                    }`}
+                  >
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt={product.name ?? "Producto"}
+                        loading="lazy"
+                        className="h-full w-full object-contain p-1.5 mix-blend-multiply dark:mix-blend-normal"
+                        onError={() =>
+                          setFailedImages((current) =>
+                            current[key] ? current : { ...current, [key]: true },
+                          )
+                        }
+                      />
                     ) : (
-                      <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
-                        {formatScaledQuantity(stockScaled)} {label}
-                      </Badge>
-                    ))}
-                </div>
-                <span className="font-mono text-xs text-muted-foreground">{sku || "—"}</span>
-                {product.category_name && (
-                  <span className="text-[11px] text-muted-foreground">{product.category_name}</span>
-                )}
-                {(storage || product.is_perishable) && (
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    {storage && (
-                      <Badge variant="secondary" className="text-[10px]">
-                        {storage === "Congelado" ? (
-                          <Snowflake className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <Refrigerator className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        {storage}
-                      </Badge>
+                      <Package className="h-7 w-7 text-muted-foreground/60" aria-hidden="true" />
                     )}
-                    {product.is_perishable && (
-                      <Badge variant="amber" className="text-[10px]">
-                        Perecedero
+                    {product.is_favorite && (
+                      <Badge
+                        variant="accent"
+                        title="Favorito"
+                        className="absolute top-1 right-1 shrink-0 px-1.5 py-0.5 text-[10px]"
+                      >
+                        <Star className="h-3 w-3" aria-hidden="true" />
+                        <span className="@[270px]:sr-only">Favorito</span>
                       </Badge>
                     )}
                   </span>
-                )}
+
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="line-clamp-2 text-sm leading-tight font-semibold">
+                      {product.name ?? "Producto"}
+                    </span>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="font-mono">{sku || "—"}</span>
+                      {product.category_name && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[11px]">{product.category_name}</span>
+                        </>
+                      )}
+                    </div>
+
+                    {(storage || product.is_perishable) && (
+                      <span className="flex flex-wrap gap-1 pt-0.5">
+                        {storage && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {storage === "Congelado" ? (
+                              <Snowflake className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Refrigerator className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            {storage}
+                          </Badge>
+                        )}
+                        {product.is_perishable && (
+                          <Badge variant="amber" className="text-[10px]">
+                            Perecedero
+                          </Badge>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </CardHeader>
-              <CardContent className="flex-1 p-3 pt-0">
-                <span className="text-lg font-bold text-accent-brand">
-                  {formatScaledMoney(productUnitPrice(product))}
-                </span>
-                <span className="ml-1 text-[11px] text-muted-foreground">
-                  / {weighted ? "peso" : "unidad"}
-                </span>
-                {inCart && (
-                  <p className="mt-1 text-[11px] font-medium text-muted-foreground">
-                    En carrito: {formatScaledQuantity(inCart.quantity)} {label}
-                  </p>
-                )}
-              </CardContent>
+
+              <div className="mt-auto flex items-baseline justify-between gap-2 px-3 pb-2">
+                <div className="min-w-0">
+                  <span className="text-lg font-bold tabular-nums text-accent-brand">
+                    {formatScaledMoney(productUnitPrice(product))}
+                  </span>
+                  <span className="ml-1 text-[11px] text-muted-foreground">
+                    / {weighted ? "peso" : "unidad"}
+                  </span>
+                  {inCart && (
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      En carrito: {formatScaledQuantity(inCart.quantity)} {label}
+                    </p>
+                  )}
+                </div>
+                {hasStock &&
+                  (outOfStock ? (
+                    <Badge variant="destructive" className="shrink-0 text-[10px]">
+                      Agotado
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
+                      {formatScaledQuantity(stockScaled)} {label}
+                    </Badge>
+                  ))}
+              </div>
+
               <CardFooter className="p-3 pt-0">
                 <Button
                   size="sm"
