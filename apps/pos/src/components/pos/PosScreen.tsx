@@ -484,7 +484,10 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         cartCount={items.length}
         cartTotal={total}
         pendingOrdersCount={pendingOrdersCount}
-        onOpenOrders={() => setOrdersOpen(true)}
+        onOpenOrders={() => {
+          refreshOrders();
+          setOrdersOpen(true);
+        }}
         businesses={businesses}
         activeBusinessId={activeBusinessId}
         onBusinessChange={setBusinessId}
@@ -645,6 +648,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           <CartPanel
             items={items}
             onCheckout={openWalkInCheckout}
+            onPresaleCreated={refreshOrders}
             subtotal={totals.subtotal}
             taxTotal={totals.taxTotal}
             total={totals.grandTotal}
@@ -674,6 +678,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             setCartOpen(false);
             openWalkInCheckout();
           }}
+          onPresaleCreated={refreshOrders}
           subtotal={totals.subtotal}
           taxTotal={totals.taxTotal}
           total={totals.grandTotal}

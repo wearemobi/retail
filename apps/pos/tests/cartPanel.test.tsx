@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CartPanel from "../src/components/pos/CartPanel";
+import { createPresaleOrder } from "../src/lib/api";
 import { useCartStore } from "../src/store/cart.store";
 import type { CartItem } from "../src/store/cart.store";
 
@@ -67,5 +68,40 @@ describe("CartPanel (SPEC-WRTL20)", () => {
 
     expect(screen.getByText("Impuestos")).toBeInTheDocument();
     expect(screen.queryByText("IVA 13%")).not.toBeInTheDocument();
+  });
+
+  it("notifies parent via onPresaleCreated after Enviar a Caja succeeds (SPEC-WRTL18)", async () => {
+    vi.mocked(createPresaleOrder).mockResolvedValueOnce({
+      id: "ord-99",
+      display_id: "#ORD-99",
+    } as any);
+    const onPresaleCreated = vi.fn();
+    const items: CartItem[] = [
+      {
+        sku: "SKU-PRE",
+        name: "Agua",
+        unitPrice: 10000,
+        quantity: 10000,
+        unitOfMeasure: "59",
+        isWeighted: false,
+        taxType: "TAXABLE",
+      },
+    ];
+
+    render(
+      <CartPanel
+        items={items}
+        onCheckout={() => {}}
+        onPresaleCreated={onPresaleCreated}
+        subtotal={10000}
+        taxTotal={1300}
+        total={11300}
+        taxLabel="IVA (13%)"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar a Caja/i }));
+
+    await waitFor(() => expect(onPresaleCreated).toHaveBeenCalledTimes(1));
   });
 });

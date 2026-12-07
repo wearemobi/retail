@@ -27,6 +27,7 @@ import PresaleConfirmDialog from "./PresaleConfirmDialog";
 interface CartPanelProps {
   items: CartItem[];
   onCheckout: () => void;
+  onPresaleCreated?: () => void;
   onClose?: () => void;
   variant?: "sidebar" | "drawer";
   subtotal?: number;
@@ -38,6 +39,7 @@ interface CartPanelProps {
 export default function CartPanel({
   items,
   onCheckout,
+  onPresaleCreated,
   onClose,
   variant = "sidebar",
   subtotal: subtotalProp,
@@ -85,6 +87,7 @@ export default function CartPanel({
       setPresaleDisplayId(resolvedDisplayId);
       setPresaleOpen(true);
       clear();
+      onPresaleCreated?.();
     } catch (err) {
       setPresaleError(err instanceof Error ? err.message : "No se pudo enviar a caja.");
     } finally {
