@@ -34,6 +34,7 @@ function storageLabel(product: Product): string | null {
 export default function CatalogGrid({ products, columns, onAdd }: CatalogGridProps) {
   const items = useCartStore((state) => state.items);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +77,7 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
           (typeof product.stock === "number" ? toScaled(product.stock) : 0);
         const outOfStock = hasStock && stockScaled <= 0;
         const inCart = items.find((item) => item.sku === sku);
-        const imageUrl = product.image_file_id ? imageUrls[key] : undefined;
+        const imageUrl = product.image_file_id && !failedImages[key] ? imageUrls[key] : undefined;
         const storage = storageLabel(product);
 
         return (
@@ -89,7 +90,12 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
                       src={imageUrl}
                       alt={product.name ?? "Producto"}
                       loading="lazy"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain p-1.5"
+                      onError={() =>
+                        setFailedImages((current) =>
+                          current[key] ? current : { ...current, [key]: true },
+                        )
+                      }
                     />
                   ) : (
                     <Package className="h-9 w-9 text-muted-foreground" aria-hidden="true" />

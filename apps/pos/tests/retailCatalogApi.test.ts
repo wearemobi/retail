@@ -110,7 +110,7 @@ describe("Comanda Retail catálogo y barras (SPEC-W174)", () => {
     await expect(resolveProductByBarcode("sin-codigo")).resolves.toBeNull();
   });
 
-  it("cachea la URL de descarga de Vault por archivo", async () => {
+  it("resuelve URL relativa de Vault contra el origen de Vault y la cachea", async () => {
     apiMock.get.mockResolvedValue({
       data: { download_url: "/edge/vault/download?ticket=t1" },
       error: null,
@@ -119,7 +119,7 @@ describe("Comanda Retail catálogo y barras (SPEC-W174)", () => {
     const first = await fetchVaultDownloadUrl("vault-1");
     const second = await fetchVaultDownloadUrl("vault-1");
 
-    expect(first).toBe("/edge/vault/download?ticket=t1");
+    expect(first).toBe("https://ware.mobiware.app/edge/vault/download?ticket=t1");
     expect(second).toBe(first);
     expect(apiMock.get).toHaveBeenCalledTimes(1);
     expect(String(apiMock.get.mock.calls[0][0])).toContain("/v1/vault/files/vault-1");

@@ -49,6 +49,7 @@ describe("CatalogGrid — catálogo Retail (SPEC-W174)", () => {
     const image = await screen.findByRole("img");
     expect(image.getAttribute("src")).toContain("/edge/vault/download?ticket=t1");
     expect(image.getAttribute("alt")).toBe("Pupusa de frijol");
+    expect(image.className).toContain("object-contain");
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
     expect(onAdd).toHaveBeenCalledWith(product);
@@ -70,6 +71,17 @@ describe("CatalogGrid — catálogo Retail (SPEC-W174)", () => {
       sku: "SKU-1",
       unitPrice: 55000,
       taxType: "TAXABLE",
+    });
+  });
+
+  it("muestra placeholder Package si la imagen falla al cargar (SPEC-WRTL14)", async () => {
+    render(<CatalogGrid products={[product]} columns={3} onAdd={vi.fn()} />);
+
+    const image = await screen.findByRole("img");
+    fireEvent.error(image);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("img")).toBeNull();
     });
   });
 });

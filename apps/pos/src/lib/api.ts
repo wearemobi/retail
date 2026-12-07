@@ -38,6 +38,29 @@ export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   (import.meta.env.MODE === "development" ? "" : "https://api.mobiware.app");
 
+export const VAULT_BASE_URL = (
+  (import.meta.env.VITE_VAULT_BASE_URL as string | undefined) ??
+  "https://ware.mobiware.app"
+).replace(/\/+$/, "");
+
+export function resolveVaultUrl(
+  downloadUrl: string,
+  baseUrl: string = VAULT_BASE_URL,
+): string {
+  const trimmed = downloadUrl.trim();
+  if (!trimmed) return "";
+  if (
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  if (!cleanBase) return trimmed;
+  return trimmed.startsWith("/") ? `${cleanBase}${trimmed}` : `${cleanBase}/${trimmed}`;
+}
+
 export const api = createApiClient({
   resolveTenantId,
   getToken: () => useAuthStore.getState().token,
@@ -438,8 +461,9 @@ export async function fetchVaultDownloadUrl(fileId: string): Promise<string> {
   if (error || typeof downloadUrl !== "string" || !downloadUrl) {
     throw new Error(parseApiError(error, "No fue posible cargar la foto del producto."));
   }
-  vaultImageCache.set(fileId, downloadUrl);
-  return downloadUrl;
+  const resolvedUrl = resolveVaultUrl(downloadUrl);
+  vaultImageCache.set(fileId, resolvedUrl);
+  return resolvedUrl;
 }
 
 export async function fetchProducts(
