@@ -41,7 +41,7 @@ describe("PosHeader (SPEC-WRTL1)", () => {
     expect(screen.queryByRole("button", { name: "Buscar por SKU" })).not.toBeInTheDocument();
   });
 
-  it("changes the column count and UI scale", () => {
+  it("changes the column count and UI scale from the Vista popover", () => {
     const onColumnsChange = vi.fn();
     const onFontScaleChange = vi.fn();
     useAuthStore.setState({ token: "sst", operatorName: "" });
@@ -60,6 +60,7 @@ describe("PosHeader (SPEC-WRTL1)", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Preferencias de vista" }));
     fireEvent.click(screen.getByRole("button", { name: "4" }));
     expect(onColumnsChange).toHaveBeenCalledWith(4);
 

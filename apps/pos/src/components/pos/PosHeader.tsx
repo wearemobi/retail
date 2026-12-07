@@ -7,7 +7,12 @@ import {
   cn,
   type SatelliteTheme,
 } from "@retail/common";
-import { getCurrentEmissionPoint, resolveTenantId, type Business, type CashShift } from "../../lib/api";
+import {
+  getCurrentEmissionPoint,
+  resolveTenantId,
+  type Business,
+  type CashShift,
+} from "../../lib/api";
 import { formatScaledMoney } from "../../lib/quantity";
 import { useAuthStore } from "../../store/auth";
 
@@ -80,66 +85,56 @@ export default function PosHeader({
   return (
     <SatelliteHeader
       title="MobiWare Retail POS"
-      subtitle="Terminal de punto de venta"
       tenantId={resolveTenantId()}
-      icon={<Store className="h-4 w-4" aria-hidden="true" />}
+      icon={<Store className="size-4" aria-hidden="true" />}
+      businesses={businesses}
+      activeBusinessId={activeBusinessId}
+      onBusinessChange={onBusinessChange}
+      terminalLabel={emissionPoint}
+      onTerminalClick={onOpenSettings}
+      terminalAriaLabel="Configurar caja"
       metrics={[
-        { label: "Caja", value: emissionPoint },
         {
           label: "Carrito",
           value: cartCount,
           valueClassName: cartCount > 0 ? "text-accent-brand" : undefined,
+          className: "lg:hidden",
         },
-        { label: "Total", value: formatScaledMoney(cartTotal) },
+        {
+          label: "Total",
+          value: formatScaledMoney(cartTotal),
+          className: "lg:hidden",
+        },
       ]}
       operatorName={operatorName}
-      controls={
+      actions={
         <>
-          {businesses.length > 1 ? (
-            <select
-              aria-label="Negocio activo"
-              value={activeBusinessId}
-              onChange={(event) => onBusinessChange(event.target.value)}
-              className="h-7 rounded-lg border border-border bg-background px-2 text-xs font-medium text-foreground"
-            >
-              {businesses.map((business) => (
-                <option key={business.id} value={business.id}>
-                  {business.name}
-                </option>
-              ))}
-            </select>
-          ) : businesses.length === 1 ? (
-            <Badge variant="outline" className="text-[10px]">
-              {businesses[0]?.name}
-            </Badge>
-          ) : null}
-
           <Button
             variant={isOnline ? "outline" : "destructive"}
             size="xs"
             onClick={onOpenOfflineQueue}
             className="h-7 gap-1.5"
-            aria-label={isOnline ? `Online, ${offlineQueueCount} en cola` : `Offline, ${offlineQueueCount} en cola`}
+            aria-label={
+              isOnline
+                ? `Online, ${offlineQueueCount} en cola`
+                : `Offline, ${offlineQueueCount} en cola`
+            }
             title={isOnline ? "Conectividad" : "Modo contingencia offline"}
           >
-            {isOnline ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : <CloudOff className="h-3.5 w-3.5" aria-hidden="true" />}
-            <span>{isOnline ? "Online" : "Offline · Contingencia"}</span>
+            {isOnline ? (
+              <Wifi className="size-3.5 text-emerald-600" aria-hidden="true" />
+            ) : (
+              <CloudOff className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{isOnline ? "Online" : "Offline"}</span>
             {offlineQueueCount > 0 && (
-              <Badge variant={isOnline ? "accent" : "secondary"} className="text-[10px]">
+              <Badge
+                variant={isOnline ? "accent" : "secondary"}
+                className="text-[10px]"
+              >
                 {offlineQueueCount}
               </Badge>
             )}
-          </Button>
-
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onOpenSettings}
-            className="h-7 gap-1.5"
-            aria-label="Configurar caja"
-            title="Configurar punto de emisión"
-          >
-            <span className="font-mono text-[11px]">{emissionPoint}</span>
           </Button>
 
           <Button
@@ -150,7 +145,7 @@ export default function PosHeader({
             aria-label={shiftOpen ? "Turno abierto" : "Abrir caja"}
             title="Turno de caja"
           >
-            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+            <Wallet className="size-3.5" aria-hidden="true" />
             <span>{shiftOpen ? "Turno Abierto" : "Abrir Caja"}</span>
           </Button>
 
@@ -162,7 +157,7 @@ export default function PosHeader({
             aria-label={`Órdenes pendientes (${pendingOrdersCount})`}
             title="Órdenes pendientes de Tienda"
           >
-            <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+            <ShoppingBag className="size-3.5" aria-hidden="true" />
             <span>Órdenes</span>
             <Badge
               variant={pendingOrdersCount > 0 ? "accent" : "outline"}
@@ -171,51 +166,64 @@ export default function PosHeader({
               {pendingOrdersCount}
             </Badge>
           </Button>
-
-          <div
-            role="group"
-            aria-label="Columnas del catálogo"
-            className="flex items-center gap-1 rounded-lg border border-border bg-muted/60 p-0.5 text-xs"
-          >
-            {POS_COLUMN_OPTIONS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => onColumnsChange(option)}
-                aria-pressed={columns === option}
-                className={cn(
-                  "rounded-md px-2 py-1 font-bold transition-colors",
-                  columns === option
-                    ? "bg-accent-brand text-accent-brand-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                {option}
-              </button>
-            ))}
+        </>
+      }
+      viewOptions={
+        <>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Columnas del catálogo
+            </span>
+            <div
+              role="group"
+              aria-label="Columnas del catálogo"
+              className="grid grid-cols-4 gap-1 rounded-lg border border-border bg-muted/60 p-0.5 text-xs"
+            >
+              {POS_COLUMN_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => onColumnsChange(option)}
+                  aria-pressed={columns === option}
+                  className={cn(
+                    "rounded-md py-1 font-semibold transition-colors",
+                    columns === option
+                      ? "bg-accent-brand text-accent-brand-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div
-            role="group"
-            aria-label="Escala de la interfaz"
-            className="flex items-center gap-1 rounded-lg border border-border bg-muted/60 p-0.5 text-xs"
-          >
-            {POS_SCALE_OPTIONS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => onFontScaleChange(option)}
-                aria-pressed={fontScale === option}
-                className={cn(
-                  "rounded-md px-2 py-1 font-bold transition-colors",
-                  fontScale === option
-                    ? "bg-accent-brand text-accent-brand-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                {option === "sm" ? "A-" : option === "lg" ? "A+" : "A"}
-              </button>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Escala de texto
+            </span>
+            <div
+              role="group"
+              aria-label="Escala de la interfaz"
+              className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/60 p-0.5 text-xs"
+            >
+              {POS_SCALE_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => onFontScaleChange(option)}
+                  aria-pressed={fontScale === option}
+                  className={cn(
+                    "rounded-md py-1 font-semibold transition-colors",
+                    fontScale === option
+                      ? "bg-accent-brand text-accent-brand-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {option === "sm" ? "A-" : option === "lg" ? "A+" : "A"}
+                </button>
+              ))}
+            </div>
           </div>
         </>
       }
@@ -225,7 +233,7 @@ export default function PosHeader({
       bottomSlot={
         <div className="relative flex items-center">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
