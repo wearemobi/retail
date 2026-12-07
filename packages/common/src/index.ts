@@ -43,8 +43,14 @@ export { Card, CardHeader, CardContent, CardFooter } from "./ui/Card";
 export { Input } from "./ui/Input";
 export { QuantityStepper } from "./ui/QuantityStepper";
 export type { QuantityStepperProps } from "./ui/QuantityStepper";
+export { Separator } from "./ui/Separator";
+export type { SeparatorProps } from "./ui/Separator";
 export { SatelliteHeader } from "./ui/SatelliteHeader";
-export type { SatelliteHeaderProps, SatelliteMetric } from "./ui/SatelliteHeader";
+export type {
+  SatelliteHeaderBusiness,
+  SatelliteHeaderProps,
+  SatelliteMetric,
+} from "./ui/SatelliteHeader";
 export {
   resolveSatelliteTheme,
   applySatelliteTheme,
