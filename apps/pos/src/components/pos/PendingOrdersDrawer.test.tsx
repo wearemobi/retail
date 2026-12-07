@@ -15,6 +15,7 @@ vi.mock("../../lib/api", () => ({
   WAREHOUSE_ID: "WH-MAIN",
   getCurrentEmissionPoint: () => "M001",
   resolveTenantId: () => "tenant_demo",
+  fetchTenantFiscalProfile: vi.fn().mockResolvedValue(null),
   fetchOrderDetail: vi.fn(),
   fetchCustomers: vi.fn(),
   submitCheckout: vi.fn(),
@@ -250,7 +251,7 @@ describe("CheckoutDialog — order checkout (SPEC-WRTL2)", () => {
     });
 
     expect(await screen.findByText("Orden liquidada")).toBeInTheDocument();
-    expect(screen.getByText(/Folio: #108/)).toBeInTheDocument();
+    expect(screen.getByText(/Folio:? #108/)).toBeInTheDocument();
     expect(screen.getAllByText(/GEN-108/).length).toBeGreaterThan(0);
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });

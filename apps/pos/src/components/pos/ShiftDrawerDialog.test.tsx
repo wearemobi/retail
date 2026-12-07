@@ -131,6 +131,46 @@ describe("ThermalReceiptPrint (SPEC-WRTL4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "58mm" }));
     expect(onWidthChange).toHaveBeenCalledWith("58mm");
     expect(screen.getByText(/DTE-01-M001-000000000000001/)).toBeInTheDocument();
-    expect(screen.getByText(/consultaPublica/)).toBeInTheDocument();
+    expect(screen.getByText(/Escanea para verificar en MH/i)).toBeInTheDocument();
+    expect(screen.queryByText(/consultaPublica/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tenant:/)).not.toBeInTheDocument();
+  });
+
+  it("renders local SVG QR, fiscal issuer header, Spanish MH status and stamp (SPEC-WRTL19)", () => {
+    const { container } = render(
+      <ThermalReceiptPrint
+        width="58mm"
+        onWidthChange={vi.fn()}
+        data={{
+          issuerTradeName: "Café Mobi",
+          issuerName: "Mobi S.A. de C.V.",
+          issuerNit: "0614-010126-101-1",
+          issuerNrc: "123456-7",
+          issuerAddress: "San Salvador",
+          ambiente: "00",
+          selloRecibido: "QAMOCKSELLO999",
+          mhStatus: "PENDING",
+          documentType: "03",
+          controlNumber: "DTE-03-M001-000000000000002",
+          generationCode: "UUID-GEN-001",
+          items: [{ description: "Capuccino", quantity: 10000, unitPrice: 30000, lineTotal: 30000 }],
+          subtotal: 30000,
+          taxAmount: 3900,
+          total: 33900,
+          totalPaid: 40000,
+          changeDue: 6100,
+          issuedAt: "2026-12-07T18:09:38.250Z",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Café Mobi")).toBeInTheDocument();
+    expect(screen.getByText(/NIT: 0614-010126-101-1/)).toBeInTheDocument();
+    expect(screen.getByText(/NRC: 123456-7/)).toBeInTheDocument();
+    expect(screen.getByText(/Sello de Recepción: QAMOCKSELLO999/)).toBeInTheDocument();
+    expect(screen.getByText(/MH: Pendiente de transmisión/)).toBeInTheDocument();
+    expect(container.querySelector("img[src*='qrserver']")).toBeNull();
+    expect(container.querySelector("footer svg")).not.toBeNull();
+    expect(screen.queryByText(/2026-12-07T18:09:38/)).not.toBeInTheDocument();
   });
 });

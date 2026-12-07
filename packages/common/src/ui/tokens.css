@@ -2,6 +2,8 @@
  * Option A: unified neutral surface system with subtle per-app semantic accents
  * (amber for KDS, emerald for Comanda). */
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   color-scheme: light;
   --background: oklch(1 0 0);

@@ -8,6 +8,7 @@ vi.mock("../src/lib/api", () => ({
   WAREHOUSE_ID: "WH-MAIN",
   getCurrentEmissionPoint: () => "M001",
   resolveTenantId: () => "tenant_demo",
+  fetchTenantFiscalProfile: vi.fn().mockResolvedValue(null),
   newOrderIdempotencyKey: () => "idem-test",
   isApiNetworkError: () => false,
   submitCheckout: vi.fn(),

@@ -249,17 +249,37 @@ export async function calculateCart(
   return normalizeCartQuote(payload);
 }
 
-let cachedCountryCode: string | null = null;
-let cachedCountryCodeTenant = "";
+export interface TenantFiscalProfile {
+  countryCode: string;
+  legalName?: string;
+  tradeName?: string;
+  nit?: string;
+  nrc?: string;
+  address?: string;
+  ambiente?: "00" | "01";
+}
+
+let cachedFiscalProfile: TenantFiscalProfile | null = null;
+let cachedFiscalProfileTenant = "";
+
+function extractFiscalString(record: Record<string, unknown>, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
 
 /**
- * Resolves the tenant country code from the organization profile.
- * Cached per tenant to avoid blocking cart interactions.
+ * Resolves the tenant fiscal identity from `/v1/organization` (SPEC-WRTL19 / WRTL20).
+ * Cached per tenant to avoid redundant requests on cart/receipt renders.
  */
-export async function fetchTenantCountryCode(): Promise<string> {
+export async function fetchTenantFiscalProfile(): Promise<TenantFiscalProfile | null> {
   const tenantId = resolveTenantId();
-  if (cachedCountryCode !== null && cachedCountryCodeTenant === tenantId) {
-    return cachedCountryCode;
+  if (cachedFiscalProfile !== null && cachedFiscalProfileTenant === tenantId) {
+    return cachedFiscalProfile;
   }
 
   const { data, error } = await looseGetApi.GET("/v1/organization", {
@@ -270,20 +290,53 @@ export async function fetchTenantCountryCode(): Promise<string> {
   });
 
   if (error || !data || typeof data !== "object") {
-    return "";
+    return null;
   }
 
-  const record = data as { country_code?: unknown };
-  const countryCode = typeof record.country_code === "string" ? record.country_code : "";
-  cachedCountryCode = countryCode;
-  cachedCountryCodeTenant = tenantId;
-  return countryCode;
+  const record = data as Record<string, unknown>;
+  const meta =
+    record.fiscal_metadata && typeof record.fiscal_metadata === "object"
+      ? (record.fiscal_metadata as Record<string, unknown>)
+      : {};
+  const rawAmbiente = extractFiscalString(record, "ambiente", "environment") ??
+    extractFiscalString(meta, "ambiente", "environment");
+  const ambiente: "00" | "01" | undefined =
+    rawAmbiente === "00" || rawAmbiente === "sandbox"
+      ? "00"
+      : rawAmbiente === "01" || rawAmbiente === "production"
+        ? "01"
+        : undefined;
+
+  const profile: TenantFiscalProfile = {
+    countryCode: extractFiscalString(record, "country_code") ?? "",
+    legalName: extractFiscalString(record, "legal_name", "name"),
+    tradeName: extractFiscalString(record, "commercial_name", "trade_name") ??
+      extractFiscalString(meta, "nombreComercial", "trade_name"),
+    nit: extractFiscalString(record, "tax_id", "nit"),
+    nrc: extractFiscalString(record, "nrc") ?? extractFiscalString(meta, "nrc"),
+    address:
+      extractFiscalString(record, "address_complement", "address") ??
+      extractFiscalString(meta, "complemento", "direccion", "address"),
+    ambiente,
+  };
+  cachedFiscalProfile = profile;
+  cachedFiscalProfileTenant = tenantId;
+  return profile;
 }
 
-/** @internal test-only reset for country-code cache. */
+/**
+ * Resolves the tenant country code from the organization profile.
+ * Cached per tenant to avoid blocking cart interactions.
+ */
+export async function fetchTenantCountryCode(): Promise<string> {
+  const profile = await fetchTenantFiscalProfile();
+  return profile?.countryCode ?? "";
+}
+
+/** @internal test-only reset for country-code / fiscal profile cache. */
 export function _resetTenantCountryCodeCache(): void {
-  cachedCountryCode = null;
-  cachedCountryCodeTenant = "";
+  cachedFiscalProfile = null;
+  cachedFiscalProfileTenant = "";
 }
 
 export const RETAIL_APP_ID = "ware-retail";
