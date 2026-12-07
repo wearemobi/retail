@@ -146,3 +146,24 @@ describe("cart store — 10^-4 quantities", () => {
     expect(items.find((item) => item.sku === "SKU-NON-SUBJECT")?.taxType).toBe("NON_SUBJECT");
   });
 });
+
+describe("cart store — SPEC-WRTL16 sub-cent rounding", () => {
+  it("rounds $0.50 + 13% IVA to $0.57 at whole-cent precision", () => {
+    useCartStore.getState().clear();
+    const fiftyCentsTaxable = {
+      sku: "SKU-050",
+      name: "Producto $0.50",
+      base_price: 5000,
+      unit_of_measure: "59",
+      is_weighable: false,
+      tax_type: "TAXABLE",
+    } as Product;
+
+    useCartStore.getState().addItem(fiftyCentsTaxable);
+    const items = useCartStore.getState().items;
+
+    expect(cartSubtotal(items)).toBe(5000);
+    expect(cartTaxTotal(items)).toBe(700);
+    expect(cartGrandTotal(items)).toBe(5700);
+  });
+});

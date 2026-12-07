@@ -25,6 +25,7 @@ import {
   toScaled,
 } from "../../lib/quantity";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
+import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
 import CatalogGrid from "./CatalogGrid";
 import CartPanel from "./CartPanel";
 import CheckoutDialog from "./CheckoutDialog";
@@ -128,6 +129,27 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const addItem = useCartStore((state) => state.addItem);
   const clear = useCartStore((state) => state.clear);
   const total = cartGrandTotal(items);
+
+  const insufficientStockSkus = items
+    .filter((item) => {
+      const product = products.find((candidate) => candidate.sku === item.sku);
+      const stock =
+        typeof product?.stock_quantity === "number"
+          ? product.stock_quantity
+          : typeof product?.stock === "number"
+            ? product.stock
+            : null;
+      if (stock == null) return false;
+      return toScaled(stock) < item.quantity;
+    })
+    .map((item) => item.sku);
+
+  const checkoutPrerequisites = useCheckoutPrerequisites({
+    itemCount: items.length,
+    isOnline,
+    currentShiftOpen: currentShift?.status === "OPEN",
+    insufficientStockSkus,
+  });
   const debouncedSearch = useDebouncedValue(search, 250);
   const debouncedOrdersQuery = useDebouncedValue(ordersQuery, 250);
   const pendingOrdersCount = orders.filter(
@@ -467,6 +489,33 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
             </div>
           )}
 
+          {checkoutPrerequisites.warnings.some((warning) => warning.code === "SHIFT_CLOSED") && (
+            <div
+              data-testid="shift-closed-warning"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+            >
+              <span>No hay un turno de caja abierto. Puedes abrir caja antes de cobrar.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 px-2 text-[11px]"
+                onClick={() => setShiftOpen(true)}
+              >
+                Abrir caja
+              </Button>
+            </div>
+          )}
+
+          {checkoutPrerequisites.warnings.some((warning) => warning.code === "INSUFFICIENT_STOCK") && (
+            <div
+              role="status"
+              className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+            >
+              {checkoutPrerequisites.warnings.find((warning) => warning.code === "INSUFFICIENT_STOCK")?.message}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -535,6 +584,9 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         orderItems={activeOrderItems}
         onClose={closeCheckout}
         onCompleted={handleCheckoutCompleted}
+        currentShiftOpen={currentShift?.status === "OPEN"}
+        isOnline={isOnline}
+        onOpenShift={() => setShiftOpen(true)}
       />
 
       <ShiftDrawerDialog

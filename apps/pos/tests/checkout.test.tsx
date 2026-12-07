@@ -133,3 +133,49 @@ describe("CheckoutDialog (SPEC-WRTL1)", () => {
     expect(body.customer_id).toBe("42");
   });
 });
+
+describe("CheckoutDialog — SPEC-WRTL16 sub-cent rounding", () => {
+  it("shows $0.57 for a $0.50 taxable item and enables Confirmar y Emitir", async () => {
+    vi.mocked(submitCheckout).mockResolvedValue({
+      order_id: "ord-57",
+      folio_number: 201,
+      total_paid: 5700,
+      control_number: "DTE-01-M001P001-000000000000201",
+      status: "COMPLETED",
+    } as never);
+
+    const onCompleted = vi.fn();
+    const fiftyCentItems: CartItem[] = [
+      {
+        sku: "SKU-050",
+        name: "Producto $0.50",
+        unitPrice: 5000,
+        quantity: 10000,
+        unitOfMeasure: "59",
+        isWeighted: false,
+        taxType: "TAXABLE",
+      },
+    ];
+
+    // 5000 + 13% IVA = 5650 raw, must normalize to 5700 ($0.57) cents.
+    render(
+      <CheckoutDialog
+        open
+        items={fiftyCentItems}
+        total={5650}
+        onClose={vi.fn()}
+        onCompleted={onCompleted}
+      />,
+    );
+
+    expect(screen.getByTestId("pay-total")).toHaveTextContent("$0.57");
+    expect(screen.getByTestId("pay-change")).toHaveTextContent("$0.00");
+
+    const confirm = screen.getByRole("button", { name: /Confirmar y Emitir/ });
+    expect(confirm).not.toBeDisabled();
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+  });
+});
