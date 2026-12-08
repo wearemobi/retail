@@ -22,6 +22,7 @@ import {
 } from "./offlineStore";
 
 import { getEmissionPoint as getStoredEmissionPoint, syncUrlEmissionPoint } from "./emissionPoint";
+import { fromScaled, toScaled } from "./quantity";
 
 export const TENANT_STORAGE_KEY = "ware-pos.tenant";
 export const WAREHOUSE_ID = "WH-MAIN";
@@ -1001,32 +1002,121 @@ export interface ReturnRecord {
   items?: ReturnItemRecord[];
 }
 
+type WireMoney = string | number | undefined;
+
+function parseMoneyToScaled(value: WireMoney): number {
+  if (value === undefined || value === null || value === "") return 0;
+  const num = typeof value === "number" ? value : Number(value.trim());
+  return Number.isFinite(num) ? toScaled(num) : 0;
+}
+
+function formatScaledToWireMoney(scaled: number): string {
+  return fromScaled(scaled).toFixed(4);
+}
+
+interface RawSaleLookupItem {
+  sku?: string;
+  description?: string;
+  quantity_sold?: WireMoney;
+  quantity_returned?: WireMoney;
+  quantity_returnable?: WireMoney;
+  unit_price?: WireMoney;
+  line_total?: WireMoney;
+}
+
+interface RawSaleLookupResponse extends Omit<SaleLookupResponse, "subtotal" | "tax_total" | "total_amount" | "items"> {
+  subtotal?: WireMoney;
+  tax_total?: WireMoney;
+  total_amount?: WireMoney;
+  items?: RawSaleLookupItem[];
+}
+
+interface RawReturnItemRecord {
+  id?: string;
+  return_id?: string;
+  sku?: string;
+  description?: string;
+  quantity_returned?: WireMoney;
+  unit_price?: WireMoney;
+  line_total?: WireMoney;
+  disposition?: ReturnDisposition;
+}
+
+interface RawReturnRecord extends Omit<ReturnRecord, "subtotal" | "tax_amount" | "total_refund" | "items"> {
+  subtotal?: WireMoney;
+  tax_amount?: WireMoney;
+  total_refund?: WireMoney;
+  items?: RawReturnItemRecord[];
+}
+
+function normalizeSaleLookup(raw: RawSaleLookupResponse): SaleLookupResponse {
+  return {
+    ...raw,
+    subtotal: parseMoneyToScaled(raw.subtotal),
+    tax_total: parseMoneyToScaled(raw.tax_total),
+    total_amount: parseMoneyToScaled(raw.total_amount),
+    items: (raw.items ?? []).map((item) => ({
+      ...item,
+      quantity_sold: parseMoneyToScaled(item.quantity_sold),
+      quantity_returned: parseMoneyToScaled(item.quantity_returned),
+      quantity_returnable: parseMoneyToScaled(item.quantity_returnable),
+      unit_price: parseMoneyToScaled(item.unit_price),
+      line_total: parseMoneyToScaled(item.line_total),
+    })),
+  };
+}
+
+function normalizeReturnRecord(raw: RawReturnRecord): ReturnRecord {
+  return {
+    ...raw,
+    subtotal: parseMoneyToScaled(raw.subtotal),
+    tax_amount: parseMoneyToScaled(raw.tax_amount),
+    total_refund: parseMoneyToScaled(raw.total_refund),
+    items: raw.items?.map((item) => ({
+      ...item,
+      quantity_returned: parseMoneyToScaled(item.quantity_returned),
+      unit_price: parseMoneyToScaled(item.unit_price),
+      line_total: parseMoneyToScaled(item.line_total),
+    })),
+  };
+}
+
 export async function lookupSaleForReturn(query: string): Promise<SaleLookupResponse> {
   const q = query.trim();
   if (!q) {
     throw new Error("Ingresa un folio, número de control, código de generación o URL QR.");
   }
   const params = new URLSearchParams({ q });
-  return shiftFetch<SaleLookupResponse>(
+  const raw = await shiftFetch<RawSaleLookupResponse>(
     `/v1/retail/sales/lookup?${params.toString()}`,
     { method: "GET" },
     "No se encontró la venta para devolución.",
   );
+  return normalizeSaleLookup(raw);
 }
 
 export async function submitPosReturn(
   payload: CreateReturnRequest,
   idempotencyKey: string,
 ): Promise<ReturnRecord> {
-  return shiftFetch<ReturnRecord>(
+  const wirePayload = {
+    ...payload,
+    items: payload.items.map((item) => ({
+      ...item,
+      quantity_returned: formatScaledToWireMoney(item.quantity_returned),
+      unit_price: formatScaledToWireMoney(item.unit_price),
+    })),
+  };
+  const raw = await shiftFetch<RawReturnRecord>(
     "/v1/retail/returns",
     {
       method: "POST",
       headers: { "Idempotency-Key": idempotencyKey },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(wirePayload),
     },
     "No fue posible registrar la devolución.",
   );
+  return normalizeReturnRecord(raw);
 }
 
 // SPEC-WRTL10: capture ?ep= from the satellite QR before the first render.

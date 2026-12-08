@@ -123,7 +123,7 @@ describe("ReturnDialog (SPEC-WRTL21)", () => {
           expect.objectContaining({
             sku: "SKU-1",
             quantity_returned: 10000,
-            disposition: "RESTOCK",
+            disposition: "DAMAGED",
           }),
         ],
       }),
@@ -190,10 +190,124 @@ describe("ReturnDialog (SPEC-WRTL21)", () => {
     fireEvent.change(qtyInput, { target: { value: "1" } });
 
     expect(screen.getByText(/Se requiere turno abierto para reembolso en efectivo/i)).toBeInTheDocument();
+    const cashAlert = screen
+      .getByText(/Se requiere turno abierto para reembolso en efectivo/i)
+      .closest('[role="alert"]');
+    expect(cashAlert?.className).toContain("destructive");
     const confirm = screen.getByRole("button", { name: /Confirmar devolución/i });
     expect(confirm).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /Abrir caja/i }));
     expect(onOpenShift).toHaveBeenCalled();
+  });
+
+  it("sincroniza Motivo ↔ disposición por línea y permite override manual", async () => {
+    vi.mocked(lookupSaleForReturn).mockResolvedValue(sale03 as never);
+
+    render(<ReturnDialog open onClose={vi.fn()} onCompleted={vi.fn()} currentShiftOpen isOnline />);
+
+    fireEvent.change(screen.getByLabelText(/Folio/i), { target: { value: "105" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+    await screen.findByText(/Producto A/);
+
+    const restockBtn = screen.getByRole("button", { name: "Reingresar a stock" });
+    const damagedBtn = screen.getByRole("button", { name: "Dañado / Merma" });
+
+    // Default reason is "Producto dañado" -> DAMAGED
+    expect(damagedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(restockBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Switching reason to "Cliente desistió" -> RESTOCK
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Cliente desistió" } });
+    expect(restockBtn).toHaveAttribute("aria-pressed", "true");
+    expect(damagedBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Manual override per line
+    fireEvent.click(damagedBtn);
+    expect(damagedBtn).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("oculta UUID crudo en encabezado de venta y prioriza control_number", async () => {
+    const rawUuid = "1686faee-1234-4567-89ab-cdef01234567";
+    vi.mocked(lookupSaleForReturn).mockResolvedValue({
+      ...sale03,
+      order_id: rawUuid,
+      folio: rawUuid,
+      display_id: rawUuid,
+    } as never);
+
+    render(<ReturnDialog open onClose={vi.fn()} onCompleted={vi.fn()} currentShiftOpen isOnline />);
+
+    fireEvent.change(screen.getByLabelText(/Folio/i), { target: { value: "105" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+    await screen.findByText(/Producto A/);
+
+    expect(screen.queryByText(rawUuid)).not.toBeInTheDocument();
+    expect(screen.getByText("DTE-03-M001P001-000000000000105")).toBeInTheDocument();
+  });
+
+  it("normaliza strings money.Money de wared a enteros 10^-4 y serializa de vuelta en unidades humanas", async () => {
+    const actualApi = await vi.importActual<typeof import("../../lib/api")>("../../lib/api");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          order_id: "ord-1",
+          subtotal: "60.0000",
+          tax_total: "0.0000",
+          total_amount: "60.0000",
+          items: [
+            {
+              sku: "SKU-12",
+              description: "Caja",
+              quantity_sold: "12.0000",
+              quantity_returned: "0.0000",
+              quantity_returnable: "12.0000",
+              unit_price: "5.0000",
+              line_total: "60.0000",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const sale = await actualApi.lookupSaleForReturn("105");
+    expect(sale.total_amount).toBe(600000);
+    expect(sale.items?.[0]?.quantity_sold).toBe(120000);
+    expect(sale.items?.[0]?.unit_price).toBe(50000);
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: "ret-1",
+          subtotal: "10.0000",
+          tax_amount: "0.0000",
+          total_refund: "10.0000",
+          items: [{ sku: "SKU-12", quantity_returned: "2.0000", unit_price: "5.0000", line_total: "10.0000" }],
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const rec = await actualApi.submitPosReturn(
+      {
+        original_order_id: "ord-1",
+        return_type: "PARTIAL",
+        fiscal_action: "CREDIT_NOTE_05",
+        refund_method: "CASH",
+        reason: "Producto dañado",
+        items: [{ sku: "SKU-12", quantity_returned: 20000, unit_price: 50000, disposition: "DAMAGED" }],
+      },
+      "idem-1",
+    );
+
+    const [, init] = fetchSpy.mock.calls[1] ?? [];
+    const sentBody = JSON.parse(String(init?.body));
+    expect(sentBody.items[0].quantity_returned).toBe("2.0000");
+    expect(sentBody.items[0].unit_price).toBe("5.0000");
+    expect(rec.total_refund).toBe(100000);
+    expect(rec.items?.[0]?.quantity_returned).toBe(20000);
+
+    fetchSpy.mockRestore();
   });
 });
