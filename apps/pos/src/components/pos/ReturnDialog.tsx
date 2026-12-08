@@ -63,7 +63,25 @@ const REFUND_OPTIONS: { value: ReturnRefundMethod; label: string }[] = [
   { value: "RECEIVABLE_CREDIT", label: "Abono CxC" },
 ];
 
-function toReturnLine(item: SaleLookupItem): ReturnLine {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function defaultDispositionForReason(reason: string): ReturnDisposition {
+  return reason === "Producto dañado" ? "DAMAGED" : "RESTOCK";
+}
+
+function formatSaleHeader(sale: SaleLookupResponse): { title: string; subtitle?: string } {
+  const candidates = [sale.folio, sale.display_id, sale.fiscal_document?.control_number]
+    .map((v) => v?.trim() ?? "")
+    .filter((v) => v !== "" && !UUID_RE.test(v));
+  const title =
+    candidates[0] ??
+    (sale.order_id ? `Venta #${sale.order_id.slice(0, 8).toUpperCase()}` : "Venta");
+  const control = sale.fiscal_document?.control_number?.trim();
+  const subtitle = control && control !== title ? control : undefined;
+  return { title, subtitle };
+}
+
+function toReturnLine(item: SaleLookupItem, disposition: ReturnDisposition = "RESTOCK"): ReturnLine {
   const sold = item.quantity_sold ?? 0;
   const returned = item.quantity_returned ?? 0;
   const returnable = item.quantity_returnable ?? Math.max(0, sold - returned);
@@ -75,7 +93,7 @@ function toReturnLine(item: SaleLookupItem): ReturnLine {
     quantityReturnable: returnable,
     unitPrice: item.unit_price ?? 0,
     returnQuantity: 0,
-    disposition: "RESTOCK",
+    disposition,
   };
 }
 
@@ -153,7 +171,8 @@ export default function ReturnDialog({
     setSale(null);
     try {
       const found = await lookupSaleForReturn(q);
-      const nextLines = (found.items ?? []).map(toReturnLine);
+      const initialDisposition = defaultDispositionForReason(reasonChoice);
+      const nextLines = (found.items ?? []).map((item) => toReturnLine(item, initialDisposition));
       const dte01 = (found.document_type ?? "").trim() === "01";
       setSale(found);
       setLines(
@@ -182,6 +201,12 @@ export default function ReturnDialog({
 
   function setDisposition(sku: string, disposition: ReturnDisposition) {
     setLines((prev) => prev.map((l) => (l.sku === sku ? { ...l, disposition } : l)));
+  }
+
+  function handleReasonChange(nextReason: (typeof REASON_OPTIONS)[number]) {
+    setReasonChoice(nextReason);
+    const nextDisposition = defaultDispositionForReason(nextReason);
+    setLines((prev) => prev.map((l) => ({ ...l, disposition: nextDisposition })));
   }
 
   const reason = (reasonChoice === "Otro" ? reasonText : reasonChoice).trim();
@@ -332,14 +357,17 @@ export default function ReturnDialog({
             </div>
           )}
 
-          {step === "configure" && sale && (
+          {step === "configure" && sale && (() => {
+            const header = formatSaleHeader(sale);
+            const hasAlerts = requiresFullInvalidation || needsCashShift || Boolean(submitError);
+            return (
             <div className="space-y-4">
               <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{sale.display_id || sale.folio || "Venta"}</span>
+                  <span className="font-semibold">{header.title}</span>
                   <Badge variant="outline">{sale.document_type === "03" ? "CCF 03" : sale.document_type === "01" ? "CF 01" : sale.document_type || "DTE"}</Badge>
-                  {sale.fiscal_document?.control_number && (
-                    <span className="text-xs text-muted-foreground break-all">{sale.fiscal_document.control_number}</span>
+                  {header.subtitle && (
+                    <span className="text-xs text-muted-foreground break-all">{header.subtitle}</span>
                   )}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
@@ -348,14 +376,40 @@ export default function ReturnDialog({
                 </div>
               </div>
 
-              {requiresFullInvalidation && (
-                <Alert variant="warning">
-                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  <AlertTitle>Invalidación total requerida (DTE 01)</AlertTitle>
-                  <AlertDescription>
-                    Para Consumidor Final (DTE 01) el flujo fiscal aplica invalidación total. Se preseleccionaron todas las unidades retornables.
-                  </AlertDescription>
-                </Alert>
+              {hasAlerts && (
+                <div className="space-y-2">
+                  {requiresFullInvalidation && (
+                    <Alert variant="warning">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                      <AlertTitle>Invalidación total requerida (DTE 01)</AlertTitle>
+                      <AlertDescription>
+                        Para Consumidor Final (DTE 01) el flujo fiscal aplica invalidación total. Se preseleccionaron todas las unidades retornables.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {needsCashShift && (
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                      <AlertTitle>Se requiere turno abierto para reembolso en efectivo</AlertTitle>
+                      <AlertDescription className="flex flex-wrap items-center gap-2">
+                        <span>Abre caja antes de confirmar una devolución en efectivo.</span>
+                        {onOpenShift && (
+                          <Button type="button" size="xs" variant="outline" onClick={onOpenShift}>
+                            Abrir caja
+                          </Button>
+                        )}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {submitError && (
+                    <Alert variant="destructive">
+                      <AlertTitle>No se pudo registrar la devolución</AlertTitle>
+                      <AlertDescription>{submitError}</AlertDescription>
+                    </Alert>
+                  )}
+                </div>
               )}
 
               <div className="space-y-2">
@@ -417,7 +471,7 @@ export default function ReturnDialog({
                     id="return-reason"
                     className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={reasonChoice}
-                    onChange={(e) => setReasonChoice(e.target.value as (typeof REASON_OPTIONS)[number])}
+                    onChange={(e) => handleReasonChange(e.target.value as (typeof REASON_OPTIONS)[number])}
                   >
                     {REASON_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>
@@ -448,28 +502,6 @@ export default function ReturnDialog({
                 </div>
               </div>
 
-              {needsCashShift && (
-                <Alert variant="warning">
-                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  <AlertTitle>Se requiere turno abierto para reembolso en efectivo</AlertTitle>
-                  <AlertDescription className="flex flex-wrap items-center gap-2">
-                    <span>Abre caja antes de confirmar una devolución en efectivo.</span>
-                    {onOpenShift && (
-                      <Button type="button" size="xs" variant="outline" onClick={onOpenShift}>
-                        Abrir caja
-                      </Button>
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {submitError && (
-                <Alert variant="destructive">
-                  <AlertTitle>No se pudo registrar la devolución</AlertTitle>
-                  <AlertDescription>{submitError}</AlertDescription>
-                </Alert>
-              )}
-
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <div className="text-sm">
                   <span className="text-muted-foreground">Total a devolver: </span>
@@ -485,7 +517,8 @@ export default function ReturnDialog({
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {step === "receipt" && result && receiptData && (
             <div className="space-y-3">
