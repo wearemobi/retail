@@ -38,6 +38,7 @@ import PendingOrdersDrawer from "./PendingOrdersDrawer";
 import ShiftDrawerDialog from "./ShiftDrawerDialog";
 import OfflineQueueDrawer from "./OfflineQueueDrawer";
 import DeviceSettingsDialog from "./DeviceSettingsDialog";
+import ReturnDialog from "./ReturnDialog";
 import PosHeader, {
   scaleMultiplier,
   type PosColumnCount,
@@ -112,6 +113,8 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [currentShift, setCurrentShift] = useState<import("../../lib/api").CashShift | null>(null);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [catalogRefreshToken, setCatalogRefreshToken] = useState(0);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineQueue, setOfflineQueue] = useState<OfflineSaleRecord[]>([]);
@@ -362,7 +365,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
     return () => {
       cancelled = true;
     };
-  }, [debouncedSearch, selectedCategoryId, onlyFavorites]);
+  }, [debouncedSearch, selectedCategoryId, onlyFavorites, catalogRefreshToken]);
 
   useEffect(() => {
     if (!scanNotice) return;
@@ -415,6 +418,19 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
 
   function refreshOrders() {
     setOrdersRefreshToken((token) => token + 1);
+  }
+
+  function handleReturnCompleted() {
+    setCatalogRefreshToken((token) => token + 1);
+    setOrdersRefreshToken((token) => token + 1);
+    const opId = useAuthStore.getState().operatorId;
+    if (opId) {
+      void import("../../lib/api").then(({ fetchCurrentShift, getCurrentEmissionPoint }) => {
+        fetchCurrentShift(opId, getCurrentEmissionPoint())
+          .then((shift) => setCurrentShift(shift))
+          .catch(() => {});
+      });
+    }
   }
 
   async function handleScan(raw: string) {
@@ -488,6 +504,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           refreshOrders();
           setOrdersOpen(true);
         }}
+        onOpenReturn={() => setReturnOpen(true)}
         businesses={businesses}
         activeBusinessId={activeBusinessId}
         onBusinessChange={setBusinessId}
@@ -740,6 +757,18 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
         onClose={() => setSettingsOpen(false)}
         currentShift={currentShift}
         onSaved={() => setEmissionPointVersion((v) => v + 1)}
+      />
+
+      <ReturnDialog
+        open={returnOpen}
+        onClose={() => setReturnOpen(false)}
+        onCompleted={handleReturnCompleted}
+        currentShiftOpen={currentShift?.status === "OPEN"}
+        isOnline={isOnline}
+        onOpenShift={() => {
+          setReturnOpen(false);
+          setShiftOpen(true);
+        }}
       />
     </div>
   );

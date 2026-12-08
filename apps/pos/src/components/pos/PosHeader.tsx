@@ -1,4 +1,4 @@
-import { CloudOff, Search, ShoppingBag, Store, Wallet, Wifi } from "lucide-react";
+import { CloudOff, RotateCcw, Search, ShoppingBag, Store, Wallet, Wifi } from "lucide-react";
 import {
   Badge,
   Button,
@@ -36,6 +36,7 @@ interface PosHeaderProps {
   cartTotal: number;
   pendingOrdersCount?: number;
   onOpenOrders?: () => void;
+  onOpenReturn?: () => void;
   businesses?: Business[];
   activeBusinessId?: string;
   onBusinessChange?: (businessId: string) => void;
@@ -61,6 +62,7 @@ export default function PosHeader({
   cartTotal,
   pendingOrdersCount = 0,
   onOpenOrders = () => {},
+  onOpenReturn = () => {},
   businesses = [],
   activeBusinessId = "",
   onBusinessChange = () => {},
@@ -165,6 +167,18 @@ export default function PosHeader({
             >
               {pendingOrdersCount}
             </Badge>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={onOpenReturn}
+            className="h-7 gap-1.5"
+            aria-label="Registrar devolución"
+            title="Devolución"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <span>Devolución</span>
           </Button>
         </>
       }

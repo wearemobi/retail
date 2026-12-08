@@ -908,6 +908,127 @@ export async function syncOfflineSalesQueue(
 
 export type { OfflineSaleRecord };
 
+// --- SPEC-WRTL21: POS returns (SPEC-W228 backend) ---
+export interface SaleLookupFiscalDocument {
+  id?: string;
+  doc_type?: string;
+  control_number?: string;
+  generation_code?: string;
+  status?: string;
+  issued_at?: string;
+}
+
+export interface SaleLookupItem {
+  sku?: string;
+  description?: string;
+  quantity_sold?: number;
+  quantity_returned?: number;
+  quantity_returnable?: number;
+  unit_price?: number;
+  line_total?: number;
+}
+
+export interface SaleLookupResponse {
+  order_id?: string;
+  display_id?: string;
+  folio?: string;
+  document_type?: string;
+  emission_point?: string;
+  customer_name?: string;
+  customer_tax_id?: string;
+  payment_method?: string;
+  subtotal?: number;
+  tax_total?: number;
+  total_amount?: number;
+  created_at?: string;
+  fiscal_document?: SaleLookupFiscalDocument;
+  items?: SaleLookupItem[];
+  eligible_fiscal_actions?: string[];
+}
+
+export type ReturnDisposition = "RESTOCK" | "DAMAGED";
+export type ReturnFiscalAction = "CREDIT_NOTE_05" | "INVALIDATION";
+export type ReturnRefundMethod = "CASH" | "CARD" | "TRANSFER" | "RECEIVABLE_CREDIT";
+
+export interface CreateReturnItemInput {
+  sku: string;
+  description?: string;
+  quantity_returned: number;
+  unit_price: number;
+  disposition: ReturnDisposition;
+}
+
+export interface CreateReturnRequest {
+  original_order_id: string;
+  return_type: "FULL" | "PARTIAL";
+  fiscal_action: ReturnFiscalAction;
+  refund_method: ReturnRefundMethod;
+  reason: string;
+  emission_point?: string;
+  shift_id?: string;
+  items: CreateReturnItemInput[];
+}
+
+export interface ReturnItemRecord {
+  id?: string;
+  return_id?: string;
+  sku?: string;
+  description?: string;
+  quantity_returned?: number;
+  unit_price?: number;
+  line_total?: number;
+  disposition?: ReturnDisposition;
+}
+
+export interface ReturnRecord {
+  id?: string;
+  tenant_id?: string;
+  original_order_id?: string;
+  original_fiscal_document_id?: string | null;
+  return_fiscal_document_id?: string | null;
+  return_type?: "FULL" | "PARTIAL";
+  fiscal_action?: ReturnFiscalAction;
+  refund_method?: ReturnRefundMethod;
+  subtotal?: number;
+  tax_amount?: number;
+  total_refund?: number;
+  reason?: string;
+  operator_id?: string;
+  emission_point?: string;
+  shift_id?: string | null;
+  idempotency_key?: string;
+  created_at?: string;
+  items?: ReturnItemRecord[];
+}
+
+export async function lookupSaleForReturn(query: string): Promise<SaleLookupResponse> {
+  const q = query.trim();
+  if (!q) {
+    throw new Error("Ingresa un folio, número de control, código de generación o URL QR.");
+  }
+  const params = new URLSearchParams({ q });
+  return shiftFetch<SaleLookupResponse>(
+    `/v1/retail/sales/lookup?${params.toString()}`,
+    { method: "GET" },
+    "No se encontró la venta para devolución.",
+  );
+}
+
+export async function submitPosReturn(
+  payload: CreateReturnRequest,
+  idempotencyKey: string,
+): Promise<ReturnRecord> {
+  return shiftFetch<ReturnRecord>(
+    "/v1/retail/returns",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+    "No fue posible registrar la devolución.",
+  );
+}
+
 // SPEC-WRTL10: capture ?ep= from the satellite QR before the first render.
 try {
   syncUrlEmissionPoint(resolveTenantId());
