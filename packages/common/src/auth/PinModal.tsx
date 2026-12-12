@@ -2,8 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Cashier, PinLoginResponse } from "../api/client";
 import type { OperatorSession } from "./createAuthStore";
 import { playKeypadClick } from "../audio/sounds";
-
-export const PIN_LENGTH = 6;
+import { PIN_MAX_LENGTH, isValidPinLength } from "./pin";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "backspace", "0", "clear"] as const;
 
@@ -41,12 +40,12 @@ export function PinModal({
       return;
     }
     playKeypadClick();
-    setPin((p) => (p.length >= PIN_LENGTH ? p : p + key));
+    setPin((p) => (p.length >= PIN_MAX_LENGTH ? p : p + key));
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (pin.length !== PIN_LENGTH || submitting) return;
+    if (!isValidPinLength(pin) || submitting) return;
     setSubmitting(true);
     setError("");
     try {
@@ -108,7 +107,7 @@ export function PinModal({
         <div className="mb-4 flex items-center justify-between">
           <div>
             <p className="text-lg font-semibold">{cashier.display_name ?? cashier.username}</p>
-            <p className="text-xs text-zinc-400">Digita tu PIN de {PIN_LENGTH} dígitos</p>
+            <p className="text-xs text-zinc-400">Digita tu PIN de 4 a 6 dígitos</p>
           </div>
           <button
             type="button"
@@ -124,7 +123,7 @@ export function PinModal({
           aria-label="PIN ingresado"
           className="mb-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-zinc-950"
         >
-          {Array.from({ length: PIN_LENGTH }, (_, i) => (
+          {Array.from({ length: PIN_MAX_LENGTH }, (_, i) => (
             <span
               key={i}
               data-testid={`pin-dot-${i}`}
@@ -155,7 +154,7 @@ export function PinModal({
 
         <button
           type="submit"
-          disabled={pin.length !== PIN_LENGTH || submitting}
+          disabled={!isValidPinLength(pin) || submitting}
           className={submitButtonClass}
         >
           {submitting ? "Verificando…" : "Entrar"}

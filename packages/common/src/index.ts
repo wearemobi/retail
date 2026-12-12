@@ -1,8 +1,9 @@
 // Authentication & Sessions
 export { LoginScreen } from "./auth/LoginScreen";
 export type { LoginScreenProps } from "./auth/LoginScreen";
-export { PinModal, PIN_LENGTH } from "./auth/PinModal";
+export { PinModal } from "./auth/PinModal";
 export type { PinModalProps } from "./auth/PinModal";
+export { PIN_MIN_LENGTH, PIN_MAX_LENGTH, isValidPinLength } from "./auth/pin";
 export { createAuthStore } from "./auth/createAuthStore";
 export type { OperatorSession, AuthState } from "./auth/createAuthStore";
 
