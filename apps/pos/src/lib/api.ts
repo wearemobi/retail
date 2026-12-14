@@ -177,6 +177,8 @@ export interface CashShift {
   expected_cash?: number;
   counted_cash?: number | null;
   difference_cash?: number | null;
+  difference_reason?: string | null;
+  z_folio?: number | null;
   notes?: string;
   opened_at?: string;
   closed_at?: string | null;
@@ -750,8 +752,12 @@ async function shiftFetch<T>(path: string, init: RequestInit = {}, fallback: str
     }
   }
   if (!response.ok) {
-    const err = new Error(parseApiError(data, fallback)) as Error & { status?: number };
+    const err = new Error(parseApiError(data, fallback)) as Error & { status?: number; type?: string };
     err.status = response.status;
+    const problemType = (data as { type?: unknown } | null)?.type;
+    if (typeof problemType === "string" && problemType.trim() !== "") {
+      err.type = problemType.trim();
+    }
     throw err;
   }
   return data as T;
@@ -804,7 +810,7 @@ export async function fetchShiftReport(shiftId: string): Promise<CashShiftReport
 
 export async function closeShift(
   shiftId: string,
-  input: { counted_cash: number; notes?: string },
+  input: { counted_cash: number; difference_reason?: string; notes?: string },
 ): Promise<{ shift: CashShift; report: CashShiftReport }> {
   return shiftFetch<{ shift: CashShift; report: CashShiftReport }>(
     `/v1/shifts/${shiftId}/close`,
