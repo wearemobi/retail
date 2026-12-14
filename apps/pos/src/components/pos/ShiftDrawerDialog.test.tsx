@@ -11,6 +11,8 @@ const shiftApi = vi.hoisted(() => ({
   closeShift: vi.fn(),
 }));
 
+const authState = vi.hoisted(() => ({ roles: ["MANAGER"] as string[] }));
+
 vi.mock("../../lib/api", () => ({
   getCurrentEmissionPoint: () => "M001",
   resolveTenantId: () => "t1",
@@ -23,7 +25,7 @@ vi.mock("../../lib/api", () => ({
 
 vi.mock("../../store/auth", () => ({
   useAuthStore: (sel: (s: any) => unknown) =>
-    sel({ operatorId: "op1", operatorName: "Alice", businessId: "b1" }),
+    sel({ operatorId: "op1", operatorName: "Alice", businessId: "b1", roles: authState.roles }),
 }));
 
 const openShift = {
@@ -38,6 +40,7 @@ const openShift = {
 
 describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
   beforeEach(() => {
+    authState.roles = ["MANAGER"];
     shiftApi.fetchCurrentShift.mockReset();
     shiftApi.fetchShiftReport.mockReset();
     shiftApi.openShift.mockReset();
@@ -97,7 +100,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
   it("closes shift Z and shows difference", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
     shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000, expected_cash: 160000 },
+      shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000, expected_cash: 160000, z_folio: 21 },
       report: { shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000, expected_cash: 160000 }, movements: [] },
     });
 
@@ -105,11 +108,139 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     await screen.findByText(/Cierre Definitivo Z/i);
 
     fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.50" } });
+    fireEvent.change(screen.getByLabelText(/Motivo de diferencia/i), { target: { value: "faltante de cambio" } });
     fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
 
     await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
-    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", { counted_cash: 155000 });
+    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", {
+      counted_cash: 155000,
+      difference_reason: "faltante de cambio",
+    });
     expect(await screen.findByText(/Faltante/i)).toBeInTheDocument();
+    expect(screen.getByText("Z-000021")).toBeInTheDocument();
+  });
+
+  it("hides the Z close action from CASHIER and shows it to MANAGER (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+
+    authState.roles = ["CASHIER"];
+    const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Movimiento de caja chica/i);
+    expect(screen.queryByText(/Cierre Definitivo Z/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cerrar turno \(Z\)/i })).not.toBeInTheDocument();
+    unmount();
+
+    authState.roles = ["MANAGER"];
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    expect(await screen.findByText(/Cierre Definitivo Z/i)).toBeInTheDocument();
+  });
+
+  it("requires a difference reason of at least 4 characters before closing (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.closeShift.mockResolvedValue({
+      shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000 },
+      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.50" } });
+    const reason = await screen.findByLabelText(/Motivo de diferencia/i);
+    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
+    expect(reason).toHaveAttribute("aria-invalid", "true");
+    expect(closeButton).toBeDisabled();
+
+    fireEvent.change(reason, { target: { value: "abc" } });
+    expect(closeButton).toBeDisabled();
+
+    fireEvent.change(reason, { target: { value: "faltante" } });
+    expect(reason).toHaveAttribute("aria-invalid", "false");
+    expect(closeButton).toBeEnabled();
+  });
+
+  it("closes a balanced shift without asking for a reason (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.closeShift.mockResolvedValue({
+      shift: { ...openShift, status: "CLOSED", counted_cash: 160000, difference_cash: 0 },
+      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.00" } });
+    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+
+    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", {
+      counted_cash: 160000,
+      difference_reason: undefined,
+    });
+  });
+
+  it("shows an actionable message when the backend rejects the close with 403 (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.closeShift.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.00" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+
+    expect(await screen.findByText(/Solo un gerente o administrador puede cerrar el turno/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^Forbidden$/)).not.toBeInTheDocument();
+  });
+
+  it("requires a reference for CASH_OUT movements (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.recordShiftMovement.mockResolvedValue({ shift: openShift, movement: { id: "m1" } });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Movimiento de caja chica/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Salida" }));
+    fireEvent.change(screen.getByLabelText(/Monto \(USD\)/i), { target: { value: "2.50" } });
+    fireEvent.change(screen.getByLabelText(/Razón/i), { target: { value: "Pago proveedor" } });
+
+    const submit = screen.getByRole("button", { name: /Registrar movimiento/i });
+    const reference = screen.getByLabelText(/Comprobante \/ referencia/i);
+    expect(reference).toHaveAttribute("aria-invalid", "true");
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(reference, { target: { value: "REC-001" } });
+    expect(reference).toHaveAttribute("aria-invalid", "false");
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(shiftApi.recordShiftMovement).toHaveBeenCalled());
+    expect(shiftApi.recordShiftMovement).toHaveBeenCalledWith(
+      "shift-1",
+      expect.objectContaining({ movement_type: "CASH_OUT", amount: 25000, reference: "REC-001" }),
+    );
+  });
+
+  it("maps the backend reference-required problem to an actionable message (SPEC-WRTL23)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.recordShiftMovement.mockRejectedValue(
+      Object.assign(new Error("Unprocessable Entity"), {
+        status: 422,
+        type: "https://wearemobi.com/errors/reference-required",
+      }),
+    );
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Movimiento de caja chica/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Salida" }));
+    fireEvent.change(screen.getByLabelText(/Monto \(USD\)/i), { target: { value: "2.50" } });
+    fireEvent.change(screen.getByLabelText(/Razón/i), { target: { value: "Pago proveedor" } });
+    fireEvent.change(screen.getByLabelText(/Comprobante \/ referencia/i), { target: { value: "REC-001" } });
+    fireEvent.click(screen.getByRole("button", { name: /Registrar movimiento/i }));
+
+    expect(await screen.findByText(/Agrega el comprobante o referencia/i)).toBeInTheDocument();
   });
 });
 
