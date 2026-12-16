@@ -242,6 +242,80 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     expect(await screen.findByText(/Agrega el comprobante o referencia/i)).toBeInTheDocument();
   });
+
+  it("closes a sub-cent difference without a reason and shows $0.00 (SPEC-WRTL24)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156565 });
+    shiftApi.closeShift.mockResolvedValue({
+      shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: 35, expected_cash: 156565 },
+      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
+
+    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Diferencia: \$0\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Residuo sub-centavo/i)).toBeInTheDocument();
+    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
+    expect(closeButton).toBeEnabled();
+
+    fireEvent.click(closeButton);
+    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", { counted_cash: 156600, difference_reason: undefined });
+  });
+
+  it("requires a reason for a one-cent difference (SPEC-WRTL24)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.01" } });
+
+    expect(screen.getByText(/Diferencia: \$0\.01/)).toBeInTheDocument();
+    const reason = await screen.findByLabelText(/Motivo de diferencia/i);
+    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
+    expect(closeButton).toBeDisabled();
+
+    fireEvent.change(reason, { target: { value: "redondeo" } });
+    expect(closeButton).toBeEnabled();
+  });
+
+  it("reveals the reason field when the backend answers difference-reason-required (SPEC-WRTL24)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156565 });
+    shiftApi.closeShift
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Unprocessable Entity"), {
+          status: 422,
+          type: "https://wearemobi.com/errors/difference-reason-required",
+        }),
+      )
+      .mockResolvedValueOnce({
+        shift: { ...openShift, status: "CLOSED" },
+        report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+      });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
+    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+
+    expect(await screen.findByText(/Indica el motivo de la diferencia/i)).toBeInTheDocument();
+    const reason = screen.getByLabelText(/Motivo de diferencia/i);
+    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
+    expect(closeButton).toBeDisabled();
+
+    fireEvent.change(reason, { target: { value: "redondeo" } });
+    expect(closeButton).toBeEnabled();
+    fireEvent.click(closeButton);
+
+    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalledTimes(2));
+    expect(shiftApi.closeShift).toHaveBeenLastCalledWith("shift-1", { counted_cash: 156600, difference_reason: "redondeo" });
+  });
 });
 
 describe("ThermalReceiptPrint (SPEC-WRTL4)", () => {

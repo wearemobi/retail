@@ -72,6 +72,19 @@ export function parseMoneyInput(raw: string): number | null {
   return toScaled(value);
 }
 
+/**
+ * Rounds a 10^-4 scaled amount to cents (10^-2) with symmetric half-up
+ * rounding, matching the wared backend rule (SPEC-W259): +49 -> 0, +50 -> 100,
+ * -49 -> 0, -50 -> -100. It only affects comparisons and display; the exact
+ * amount is still what gets persisted.
+ */
+export function roundToCents(scaled: number): number {
+  if (scaled >= 0) return Math.round(scaled / 100) * 100;
+  const rounded = -Math.round(-scaled / 100) * 100;
+  // Avoid -0: it would render as "-$0.00" and break strict equality checks.
+  return rounded === 0 ? 0 : rounded;
+}
+
 /** Heuristic: CAT-014 weight/volume units accept decimal quantities. */
 export function isWeightedUnit(unitOfMeasure: string | undefined): boolean {
   const uom = (unitOfMeasure ?? "").trim();

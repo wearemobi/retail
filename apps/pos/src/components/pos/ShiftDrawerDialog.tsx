@@ -11,7 +11,7 @@ import {
   type CashShift,
   type CashShiftReport,
 } from "../../lib/api";
-import { formatScaledMoney, parseMoneyInput } from "../../lib/quantity";
+import { formatScaledMoney, parseMoneyInput, roundToCents } from "../../lib/quantity";
 import { useAuthStore } from "../../store/auth";
 
 interface ShiftDrawerDialogProps {
@@ -96,6 +96,7 @@ export default function ShiftDrawerDialog({
   const [movementReference, setMovementReference] = useState("");
   const [countedCash, setCountedCash] = useState("");
   const [differenceReason, setDifferenceReason] = useState("");
+  const [forceReason, setForceReason] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -208,7 +209,10 @@ export default function ShiftDrawerDialog({
       setError("Ingresa el efectivo contado.");
       return;
     }
-    const needsReason = scaled !== (active?.expected_cash ?? 0);
+    // The reason is only required for a real cent-level difference, matching
+    // the backend comparison (SPEC-W259). forceReason covers the fallback when
+    // the backend still answers difference-reason-required.
+    const needsReason = roundToCents(scaled - (active?.expected_cash ?? 0)) !== 0 || forceReason;
     if (needsReason && differenceReason.trim().length < 4) {
       setError("El motivo de diferencia es obligatorio (mínimo 4 caracteres).");
       return;
@@ -224,8 +228,15 @@ export default function ShiftDrawerDialog({
       setReport(result.report);
       setCountedCash("");
       setDifferenceReason("");
+      setForceReason(false);
       onShiftChange?.(result.shift.status === "OPEN" ? result.shift : null);
     } catch (e) {
+      // Fallback: the backend may still enforce the reason (SPEC-W259 not
+      // deployed yet). Reveal the field instead of blocking the form.
+      const { type } = (e ?? {}) as { type?: string };
+      if (type?.endsWith("/difference-reason-required")) {
+        setForceReason(true);
+      }
       setError(shiftErrorMessage(e, "No se pudo cerrar el turno."));
     } finally {
       setBusy(false);
@@ -236,7 +247,8 @@ export default function ShiftDrawerDialog({
   const closed = shift?.status === "CLOSED" ? shift : null;
   const parsedCounted = parseMoneyInput(countedCash);
   const countedDifference = parsedCounted != null ? parsedCounted - (active?.expected_cash ?? 0) : null;
-  const differenceRequired = countedDifference != null && countedDifference !== 0;
+  const countedDifferenceCents = countedDifference != null ? roundToCents(countedDifference) : null;
+  const differenceRequired = forceReason || (countedDifferenceCents != null && countedDifferenceCents !== 0);
   const differenceReasonValid = differenceReason.trim().length >= 4;
   const referenceRequired = movementType === "CASH_OUT";
   const referenceMissing = referenceRequired && movementReference.trim() === "";
@@ -352,13 +364,19 @@ export default function ShiftDrawerDialog({
                       type="text"
                       inputMode="decimal"
                       value={countedCash}
-                      onChange={(e) => setCountedCash(sanitizeMoneyInput(e.target.value))}
+                      onChange={(e) => {
+                        setCountedCash(sanitizeMoneyInput(e.target.value));
+                        setForceReason(false);
+                      }}
                     />
                   </label>
-                  {countedDifference != null && (
+                  {countedDifference != null && countedDifferenceCents != null && (
                     <p className="text-xs text-muted-foreground">
-                      Diferencia: {formatScaledMoney(countedDifference)}
+                      Diferencia: {formatScaledMoney(countedDifferenceCents)}
                     </p>
+                  )}
+                  {countedDifference != null && countedDifferenceCents != null && countedDifference !== countedDifferenceCents && (
+                    <p className="text-[11px] text-muted-foreground">Residuo sub-centavo por redondeo; no requiere motivo.</p>
                   )}
                   {differenceRequired && (
                     <label className="flex flex-col gap-1 text-xs font-medium">
