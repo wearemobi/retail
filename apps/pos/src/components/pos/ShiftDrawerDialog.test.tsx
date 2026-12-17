@@ -243,6 +243,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     expect(await screen.findByText(/Agrega el comprobante o referencia/i)).toBeInTheDocument();
   });
 
+  // Regression: wearemobi/retail#57 (TC-FIN-016)
   it("closes a sub-cent difference without a reason and shows $0.00 (SPEC-WRTL24)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156565 });
     shiftApi.closeShift.mockResolvedValue({
@@ -252,6 +253,10 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.00" } });
+    expect(screen.queryByText(/Residuo sub-centavo/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Motivo de diferencia/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
 
@@ -264,6 +269,27 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     fireEvent.click(closeButton);
     await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
     expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", { counted_cash: 156600, difference_reason: undefined });
+    expect(await screen.findByText("Cuadrado")).toBeInTheDocument();
+  });
+
+  // Regression: wearemobi/retail#57 (TC-FIN-016)
+  it("shows Cuadrado and $0.00 in post-close summary for negative sub-cent residue (SPEC-WRTL24)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156604 });
+    shiftApi.closeShift.mockResolvedValue({
+      shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: -4, expected_cash: 156604 },
+      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+
+    expect(await screen.findByText("Cuadrado")).toBeInTheDocument();
+    expect(screen.queryByText("Faltante")).not.toBeInTheDocument();
+    expect(screen.queryByText("-$0.00")).not.toBeInTheDocument();
+    expect(screen.getByText("$0.00")).toBeInTheDocument();
   });
 
   it("requires a reason for a one-cent difference (SPEC-WRTL24)", async () => {
@@ -305,6 +331,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
 
     expect(await screen.findByText(/Indica el motivo de la diferencia/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Residuo sub-centavo/i)).not.toBeInTheDocument();
     const reason = screen.getByLabelText(/Motivo de diferencia/i);
     const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
     expect(closeButton).toBeDisabled();

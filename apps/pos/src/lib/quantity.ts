@@ -79,7 +79,8 @@ export function parseMoneyInput(raw: string): number | null {
  * amount is still what gets persisted.
  */
 export function roundToCents(scaled: number): number {
-  if (scaled >= 0) return Math.round(scaled / 100) * 100;
+  if (!Number.isFinite(scaled) || scaled === 0) return 0;
+  if (scaled > 0) return Math.round(scaled / 100) * 100;
   const rounded = -Math.round(-scaled / 100) * 100;
   // Avoid -0: it would render as "-$0.00" and break strict equality checks.
   return rounded === 0 ? 0 : rounded;

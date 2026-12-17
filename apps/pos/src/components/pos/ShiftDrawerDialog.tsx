@@ -104,6 +104,7 @@ export default function ShiftDrawerDialog({
     let cancelled = false;
     setLoading(true);
     setError("");
+    setForceReason(false);
     fetchCurrentShift(operatorId, emissionPoint)
       .then(async (current) => {
         if (cancelled) return;
@@ -136,6 +137,7 @@ export default function ShiftDrawerDialog({
     ]);
     setShift(current);
     setReport(rep);
+    setForceReason(false);
     onShiftChange?.(current);
   }
 
@@ -245,6 +247,7 @@ export default function ShiftDrawerDialog({
 
   const active = shift?.status === "OPEN" ? shift : null;
   const closed = shift?.status === "CLOSED" ? shift : null;
+  const closedDifferenceCents = closed?.difference_cash != null ? roundToCents(closed.difference_cash) : null;
   const parsedCounted = parseMoneyInput(countedCash);
   const countedDifference = parsedCounted != null ? parsedCounted - (active?.expected_cash ?? 0) : null;
   const countedDifferenceCents = countedDifference != null ? roundToCents(countedDifference) : null;
@@ -375,7 +378,7 @@ export default function ShiftDrawerDialog({
                       Diferencia: {formatScaledMoney(countedDifferenceCents)}
                     </p>
                   )}
-                  {countedDifference != null && countedDifferenceCents != null && countedDifference !== countedDifferenceCents && (
+                  {!differenceRequired && countedDifference != null && countedDifference !== 0 && (
                     <p className="text-[11px] text-muted-foreground">Residuo sub-centavo por redondeo; no requiere motivo.</p>
                   )}
                   {differenceRequired && (
@@ -406,7 +409,7 @@ export default function ShiftDrawerDialog({
 
           {closed && (
             <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
-              <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Cierre Z</h3>{differenceBadge(closed.difference_cash)}</div>
+              <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Cierre Z</h3>{differenceBadge(closedDifferenceCents)}</div>
               {closed.z_folio != null && (
                 <p className="text-sm">
                   Folio Z: <span className="font-mono font-bold">{formatZFolio(closed.z_folio)}</span>
@@ -415,7 +418,7 @@ export default function ShiftDrawerDialog({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-sm">
                 <div><p className="text-muted-foreground text-xs">Esperado</p><p className="font-bold">{formatScaledMoney(closed.expected_cash ?? 0)}</p></div>
                 <div><p className="text-muted-foreground text-xs">Contado</p><p className="font-bold">{formatScaledMoney(closed.counted_cash ?? 0)}</p></div>
-                <div><p className="text-muted-foreground text-xs">Diferencia</p><p className="font-bold">{formatScaledMoney(closed.difference_cash ?? 0)}</p></div>
+                <div><p className="text-muted-foreground text-xs">Diferencia</p><p className="font-bold">{formatScaledMoney(closedDifferenceCents ?? 0)}</p></div>
               </div>
               {closed.difference_reason && (
                 <p className="text-xs text-muted-foreground">Motivo: {closed.difference_reason}</p>

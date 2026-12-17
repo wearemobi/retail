@@ -23,4 +23,11 @@ describe("roundToCents (SPEC-W259 / SPEC-WRTL24)", () => {
     expect(roundToCents(-156565)).toBe(-156600);
     expect(roundToCents(-156535)).toBe(-156500);
   });
+
+  it("normalizes negative zero and non-finite inputs to 0", () => {
+    expect(Object.is(roundToCents(-0), 0)).toBe(true);
+    expect(Object.is(roundToCents(-49), 0)).toBe(true);
+    expect(roundToCents(Number.NaN)).toBe(0);
+    expect(roundToCents(Number.POSITIVE_INFINITY)).toBe(0);
+  });
 });
