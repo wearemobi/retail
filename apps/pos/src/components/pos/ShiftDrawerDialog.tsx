@@ -107,8 +107,8 @@ export default function ShiftDrawerDialog({
     let cancelled = false;
     fetchTenantFiscalProfile()
       .then((profile) => {
-        if (!cancelled && profile) {
-          setBusinessName(profile.tradeName || profile.legalName || "MobiWare Retail");
+        if (!cancelled) {
+          setBusinessName(profile?.tradeName || profile?.legalName || "MobiWare Retail");
         }
       })
       .catch(() => {});
@@ -249,6 +249,7 @@ export default function ShiftDrawerDialog({
       setShift(result.shift);
       setReport(result.report);
       setCountedCash("");
+      setControlCountedCash("");
       setDifferenceReason("");
       setForceReason(false);
       setShowTicket(false);
@@ -285,56 +286,47 @@ export default function ShiftDrawerDialog({
   const controlDifferenceCents =
     controlDifferenceScaled != null ? roundToCents(controlDifferenceScaled) : null;
 
+  const resolveTotalSales = (s: CashShift): number =>
+    s.total_sales ?? (s.cash_sales ?? 0) + (s.card_sales ?? 0) + (s.transfer_sales ?? 0);
+
+  const buildTicketData = (
+    kind: "X" | "Z",
+    s: CashShift,
+    extra: Partial<ShiftReportPrintData>,
+  ): ShiftReportPrintData => ({
+    kind,
+    businessName,
+    emissionPoint: s.emission_point || emissionPoint,
+    operatorName: s.operator_name || operatorName || operatorId,
+    openedAt: s.opened_at,
+    generatedAt: report?.generated_at,
+    closedAt: s.closed_at,
+    openingCash: s.opening_cash ?? 0,
+    cashSales: s.cash_sales ?? 0,
+    cardSales: s.card_sales ?? 0,
+    transferSales: s.transfer_sales ?? 0,
+    totalSales: resolveTotalSales(s),
+    cashIn: s.cash_in ?? 0,
+    cashOut: s.cash_out ?? 0,
+    expectedCash: s.expected_cash ?? 0,
+    breakdown: activeBreakdown,
+    ...extra,
+  });
+
   const xTicketData: ShiftReportPrintData | null = active
-    ? {
-        kind: "X",
-        businessName,
-        emissionPoint: active.emission_point || emissionPoint,
-        operatorName: active.operator_name || operatorName || operatorId,
-        openedAt: active.opened_at,
-        generatedAt: report?.generated_at,
-        closedAt: active.closed_at,
-        openingCash: active.opening_cash ?? 0,
-        cashSales: active.cash_sales ?? 0,
-        cardSales: active.card_sales ?? 0,
-        transferSales: active.transfer_sales ?? 0,
-        totalSales:
-          active.total_sales ??
-          (active.cash_sales ?? 0) + (active.card_sales ?? 0) + (active.transfer_sales ?? 0),
-        cashIn: active.cash_in ?? 0,
-        cashOut: active.cash_out ?? 0,
-        expectedCash: active.expected_cash ?? 0,
+    ? buildTicketData("X", active, {
         countedCash: controlCountedScaled ?? undefined,
         differenceCash: controlDifferenceCents ?? undefined,
-        breakdown: activeBreakdown,
-      }
+      })
     : null;
 
   const zTicketData: ShiftReportPrintData | null = closed
-    ? {
-        kind: "Z",
-        businessName,
-        emissionPoint: closed.emission_point || emissionPoint,
-        operatorName: closed.operator_name || operatorName || operatorId,
-        openedAt: closed.opened_at,
-        generatedAt: report?.generated_at,
-        closedAt: closed.closed_at,
-        openingCash: closed.opening_cash ?? 0,
-        cashSales: closed.cash_sales ?? 0,
-        cardSales: closed.card_sales ?? 0,
-        transferSales: closed.transfer_sales ?? 0,
-        totalSales:
-          closed.total_sales ??
-          (closed.cash_sales ?? 0) + (closed.card_sales ?? 0) + (closed.transfer_sales ?? 0),
-        cashIn: closed.cash_in ?? 0,
-        cashOut: closed.cash_out ?? 0,
-        expectedCash: closed.expected_cash ?? 0,
+    ? buildTicketData("Z", closed, {
         countedCash: closed.counted_cash ?? undefined,
-        differenceCash: closed.difference_cash ?? undefined,
+        differenceCash: closedDifferenceCents ?? undefined,
         differenceReason: closed.difference_reason ?? undefined,
         zFolio: closed.z_folio ?? undefined,
-        breakdown: resolveShiftBreakdown(report),
-      }
+      })
     : null;
 
   return (
@@ -408,7 +400,7 @@ export default function ShiftDrawerDialog({
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas efectivo</p><p className="font-bold">{formatScaledMoney(active.cash_sales ?? 0)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas tarjeta</p><p className="font-bold">{formatScaledMoney(active.card_sales ?? 0)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas transferencia</p><p className="font-bold">{formatScaledMoney(active.transfer_sales ?? 0)}</p></div>
-                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Total ventas</p><p className="font-bold">{formatScaledMoney(active.total_sales ?? (active.cash_sales ?? 0) + (active.card_sales ?? 0) + (active.transfer_sales ?? 0))}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Total ventas</p><p className="font-bold">{formatScaledMoney(resolveTotalSales(active))}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Entradas</p><p className="font-bold">{formatScaledMoney(active.cash_in ?? 0)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Salidas</p><p className="font-bold">{formatScaledMoney(active.cash_out ?? 0)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Efectivo esperado</p><p className="font-bold">{formatScaledMoney(active.expected_cash ?? 0)}</p></div>

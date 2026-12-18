@@ -545,6 +545,72 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     const width58 = screen.getByRole("button", { name: "58mm" });
     fireEvent.click(width58);
     expect(width58).toHaveAttribute("aria-pressed", "true");
+
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: /Imprimir Corte Z/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    printSpy.mockRestore();
+  });
+
+  it("rounds negative sub-cent Z difference to $0.00 in printed Z ticket (never -$0.00)", async () => {
+    const subCentShift = { ...enrichedShift, expected_cash: 156604 };
+    shiftApi.fetchCurrentShift.mockResolvedValue(subCentShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ ...enrichedReport, shift: subCentShift });
+    shiftApi.closeShift.mockResolvedValue({
+      shift: {
+        ...subCentShift,
+        status: "CLOSED",
+        counted_cash: 156600,
+        difference_cash: -4,
+        z_folio: 22,
+        closed_at: "2026-12-18T15:15:00Z",
+      },
+      report: {
+        ...enrichedReport,
+        shift: { ...subCentShift, status: "CLOSED", counted_cash: 156600, difference_cash: -4, z_folio: 22 },
+        generated_at: "2026-12-18T15:15:00Z",
+      },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole("button", { name: /Ver ticket Z/i }));
+    const article = await screen.findByText("CIERRE Z (DEFINITIVO)");
+    const ticket = article.closest("article");
+    expect(ticket?.textContent).toContain("Diferencia");
+    expect(ticket?.textContent).toContain("$0.00");
+    expect(ticket?.textContent).not.toContain("-$0.00");
+  });
+
+  it("excludes LATE_SALE from fallback sale count and propagates local X count to X ticket", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(enrichedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: enrichedShift,
+      movement_count: 3,
+      movements: [
+        { id: "m1", movement_type: "SALE_CASH", amount: 100000, reason: "venta", created_at: "2026-12-18T09:00:00Z" },
+        { id: "m2", movement_type: "LATE_SALE", amount: 50000, reason: "tardia", created_at: "2026-12-18T09:05:00Z" },
+        { id: "m3", movement_type: "CASH_IN", amount: 10000, reason: "fondo", created_at: "2026-12-18T09:10:00Z" },
+      ],
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    expect(await screen.findByText("Ventas: 1")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Conteo de control \(USD\)/i), {
+      target: { value: "40.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Ver ticket X/i }));
+    const heading = await screen.findByText("CORTE X (CONTROL)");
+    const ticket = heading.closest("article");
+    expect(ticket?.textContent).toContain("Efectivo contado");
+    expect(ticket?.textContent).toContain("$40.00");
+    expect(ticket?.textContent).toContain("Diferencia");
+    expect(ticket?.textContent).toContain("$1.10");
   });
 });
 
