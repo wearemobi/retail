@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ShiftDrawerDialog from "./ShiftDrawerDialog";
 import ThermalReceiptPrint from "./ThermalReceiptPrint";
 
 const shiftApi = vi.hoisted(() => ({
   fetchCurrentShift: vi.fn(),
   fetchShiftReport: vi.fn(),
+  fetchTenantFiscalProfile: vi.fn(),
   openShift: vi.fn(),
   recordShiftMovement: vi.fn(),
   closeShift: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("../../lib/api", () => ({
   resolveTenantId: () => "t1",
   fetchCurrentShift: shiftApi.fetchCurrentShift,
   fetchShiftReport: shiftApi.fetchShiftReport,
+  fetchTenantFiscalProfile: shiftApi.fetchTenantFiscalProfile,
   openShift: shiftApi.openShift,
   recordShiftMovement: shiftApi.recordShiftMovement,
   closeShift: shiftApi.closeShift,
@@ -43,6 +45,8 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     authState.roles = ["MANAGER"];
     shiftApi.fetchCurrentShift.mockReset();
     shiftApi.fetchShiftReport.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
     shiftApi.openShift.mockReset();
     shiftApi.recordShiftMovement.mockReset();
     shiftApi.closeShift.mockReset();
@@ -342,6 +346,205 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalledTimes(2));
     expect(shiftApi.closeShift).toHaveBeenLastCalledWith("shift-1", { counted_cash: 156600, difference_reason: "redondeo" });
+  });
+});
+
+describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
+  const enrichedShift = {
+    ...openShift,
+    operator_name: "Alice",
+    emission_point: "M001",
+    opened_at: "2026-12-18T14:30:00Z",
+    cash_sales: 324000,
+    card_sales: 189000,
+    transfer_sales: 41000,
+    total_sales: 554000,
+    cash_in: 20000,
+    cash_out: 5000,
+    expected_cash: 389000,
+  };
+
+  const enrichedReport = {
+    shift: enrichedShift,
+    movements: [],
+    movement_count: 6,
+    generated_at: "2026-12-18T15:04:05Z",
+    breakdown: [
+      { movement_type: "SALE_CASH", count: 2, amount: 324000 },
+      { movement_type: "SALE_CARD", count: 1, amount: 189000 },
+      { movement_type: "SALE_TRANSFER", count: 1, amount: 41000 },
+      { movement_type: "CASH_IN", count: 1, amount: 20000 },
+      { movement_type: "CASH_OUT", count: 1, amount: 5000 },
+    ],
+    sale_count: 4,
+  };
+
+  beforeEach(() => {
+    authState.roles = ["MANAGER"];
+    shiftApi.fetchCurrentShift.mockReset();
+    shiftApi.fetchShiftReport.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
+    shiftApi.closeShift.mockReset();
+  });
+  afterEach(() => cleanup());
+
+  it("shows enriched X totals, metadata and server breakdown (SPEC-WRTL25)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(enrichedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue(enrichedReport);
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/Desglose por tipo/i)).toBeInTheDocument();
+    expect(screen.getByText(/Punto de emisión:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Operador:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Generado:/i)).toBeInTheDocument();
+    for (const label of [
+      "Fondo inicial",
+      "Ventas efectivo",
+      "Ventas tarjeta",
+      "Ventas transferencia",
+      "Total ventas",
+      "Entradas",
+      "Salidas",
+      "Efectivo esperado",
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Ventas: 4")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("2");
+    expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("$32.40");
+    expect(within(table).getByText("Venta tarjeta").closest("tr")).toHaveTextContent("$18.90");
+    expect(within(table).getByText("Venta transferencia").closest("tr")).toHaveTextContent("$4.10");
+    expect(within(table).getByText("Entrada").closest("tr")).toHaveTextContent("$2.00");
+    expect(within(table).getByText("Salida").closest("tr")).toHaveTextContent("$0.50");
+  });
+
+  it("computes breakdown and sale_count from movements when backend omits them (SPEC-WRTL25 fallback)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: openShift,
+      movement_count: 4,
+      movements: [
+        { id: "m1", movement_type: "SALE_CASH", amount: 10000, reason: "venta" },
+        { id: "m2", movement_type: "SALE_CASH", amount: 10000, reason: "venta" },
+        { id: "m3", movement_type: "SALE_CARD", amount: 5000, reason: "venta" },
+        { id: "m4", movement_type: "CASH_IN", amount: 2000, reason: "cambio" },
+      ],
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+
+    expect(await screen.findByText("Ventas: 3")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("2");
+    expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("$2.00");
+    expect(within(table).getByText("Venta tarjeta").closest("tr")).toHaveTextContent("1");
+    expect(within(table).getByText("Venta tarjeta").closest("tr")).toHaveTextContent("$0.50");
+    expect(within(table).getByText("Entrada").closest("tr")).toHaveTextContent("$0.20");
+  });
+
+  it("shows local control difference without closing or persisting (SPEC-WRTL25)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Conteo de control X/i);
+
+    expect(screen.getByText(/Control local: no cierra el turno ni se guarda/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Conteo de control \(USD\)/i), { target: { value: "15.00" } });
+    expect(screen.getByText(/Diferencia local:/i)).toBeInTheDocument();
+    expect(screen.getByText("-$1.00")).toBeInTheDocument();
+    expect(shiftApi.closeShift).not.toHaveBeenCalled();
+    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i })).toBeEnabled();
+  });
+
+  it("distinguishes supervisor Z route from signed X handover route (SPEC-WRTL25)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+
+    const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    expect(await screen.findByText(/Ruta con supervisor/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ruta sin supervisor/i)).toBeInTheDocument();
+    expect(screen.getByText(/Corte X de entrega/i)).toBeInTheDocument();
+    expect(screen.getByText(/un supervisor debe cerrar el Z/i)).toBeInTheDocument();
+    unmount();
+
+    authState.roles = ["CASHIER"];
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    expect(await screen.findByText(/Ruta con supervisor/i)).toBeInTheDocument();
+    expect(screen.getByText(/Corte X de entrega/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cerrar turno \(Z\)/i })).not.toBeInTheDocument();
+  });
+
+  it("prints the X ticket with control legend, signatures and width selector (SPEC-WRTL25)", async () => {
+    shiftApi.fetchTenantFiscalProfile.mockResolvedValue({
+      countryCode: "SV",
+      tradeName: "Café Mobi",
+      legalName: "Mobi S.A. de C.V.",
+    });
+    shiftApi.fetchCurrentShift.mockResolvedValue(enrichedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue(enrichedReport);
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Desglose por tipo/i);
+    fireEvent.click(screen.getByRole("button", { name: /Ver ticket X/i }));
+
+    expect(await screen.findByText("CORTE X (CONTROL)")).toBeInTheDocument();
+    expect(await screen.findByText("Café Mobi")).toBeInTheDocument();
+    expect(screen.getByText("DOCUMENTO DE CONTROL — NO CIERRA TURNO")).toBeInTheDocument();
+    expect(screen.getByText(/^Entregó:/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Recibió:/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Supervisor:/i)).toBeInTheDocument();
+    expect(screen.getByText("Venta efectivo x2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Imprimir Corte X/i })).toBeInTheDocument();
+
+    const width80 = screen.getByRole("button", { name: "80mm" });
+    const width58 = screen.getByRole("button", { name: "58mm" });
+    expect(width80).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(width58);
+    expect(width58).toHaveAttribute("aria-pressed", "true");
+    expect(width80).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("prints the Z ticket with definitive legend, folio and width selector (SPEC-WRTL25)", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(enrichedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue(enrichedReport);
+    shiftApi.closeShift.mockResolvedValue({
+      shift: {
+        ...enrichedShift,
+        status: "CLOSED",
+        counted_cash: 384000,
+        difference_cash: -5000,
+        difference_reason: "faltante de cambio",
+        z_folio: 21,
+        closed_at: "2026-12-18T15:10:00Z",
+      },
+      report: {
+        ...enrichedReport,
+        shift: { ...enrichedShift, status: "CLOSED", z_folio: 21 },
+        generated_at: "2026-12-18T15:10:00Z",
+      },
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByText(/Cierre Definitivo Z/i);
+    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "38.40" } });
+    fireEvent.change(screen.getByLabelText(/Motivo de diferencia/i), { target: { value: "faltante de cambio" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole("button", { name: /Ver ticket Z/i }));
+    expect(await screen.findByText("CIERRE Z (DEFINITIVO)")).toBeInTheDocument();
+    expect(screen.getByText("CIERRE DEFINITIVO")).toBeInTheDocument();
+    expect(screen.getAllByText(/Folio Z: Z-000021/i).length).toBeGreaterThan(0);
+    expect(screen.getByText("Venta efectivo x2")).toBeInTheDocument();
+
+    const width58 = screen.getByRole("button", { name: "58mm" });
+    fireEvent.click(width58);
+    expect(width58).toHaveAttribute("aria-pressed", "true");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   closeShift,
   fetchCurrentShift,
   fetchShiftReport,
+  fetchTenantFiscalProfile,
   getCurrentEmissionPoint,
   openShift,
   recordShiftMovement,
@@ -13,6 +14,14 @@ import {
 } from "../../lib/api";
 import { formatScaledMoney, parseMoneyInput, roundToCents } from "../../lib/quantity";
 import { useAuthStore } from "../../store/auth";
+import ShiftReportPrint, {
+  formatShiftZFolio,
+  movementTypeLabel,
+  resolveShiftBreakdown,
+  resolveShiftSaleCount,
+  type ShiftReportPrintData,
+} from "./ShiftReportPrint";
+import { formatReceiptIssuedAt, type ThermalPaperWidth } from "./ThermalReceiptPrint";
 
 interface ShiftDrawerDialogProps {
   open: boolean;
@@ -26,12 +35,6 @@ function sanitizeMoneyInput(raw: string): string {
   const [whole = "", ...rest] = cleaned.split(".");
   if (rest.length === 0) return whole;
   return `${whole}.${rest.join("").slice(0, 2)}`;
-}
-
-function movementTypeLabel(type?: string): string {
-  if (type === "CASH_IN") return "Entrada";
-  if (type === "CASH_OUT") return "Salida";
-  return type ?? "Movimiento";
 }
 
 function shiftBadge(status?: string) {
@@ -53,10 +56,6 @@ const CLOSE_ROLES = ["MANAGER", "ADMIN"];
 
 function hasCloseRole(roles: string[] | undefined): boolean {
   return (roles ?? []).some((role) => CLOSE_ROLES.includes(role.trim().toUpperCase()));
-}
-
-function formatZFolio(folio: number): string {
-  return `Z-${String(Math.trunc(folio)).padStart(6, "0")}`;
 }
 
 function shiftErrorMessage(e: unknown, fallback: string): string {
@@ -98,6 +97,25 @@ export default function ShiftDrawerDialog({
   const [differenceReason, setDifferenceReason] = useState("");
   const [forceReason, setForceReason] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [businessName, setBusinessName] = useState("MobiWare Retail");
+  const [controlCountedCash, setControlCountedCash] = useState("");
+  const [ticketWidth, setTicketWidth] = useState<ThermalPaperWidth>("80mm");
+  const [showTicket, setShowTicket] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetchTenantFiscalProfile()
+      .then((profile) => {
+        if (!cancelled && profile) {
+          setBusinessName(profile.tradeName || profile.legalName || "MobiWare Retail");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +123,8 @@ export default function ShiftDrawerDialog({
     setLoading(true);
     setError("");
     setForceReason(false);
+    setControlCountedCash("");
+    setShowTicket(false);
     fetchCurrentShift(operatorId, emissionPoint)
       .then(async (current) => {
         if (cancelled) return;
@@ -231,6 +251,7 @@ export default function ShiftDrawerDialog({
       setCountedCash("");
       setDifferenceReason("");
       setForceReason(false);
+      setShowTicket(false);
       onShiftChange?.(result.shift.status === "OPEN" ? result.shift : null);
     } catch (e) {
       // Fallback: the backend may still enforce the reason (SPEC-W259 not
@@ -255,6 +276,66 @@ export default function ShiftDrawerDialog({
   const differenceReasonValid = differenceReason.trim().length >= 4;
   const referenceRequired = movementType === "CASH_OUT";
   const referenceMissing = referenceRequired && movementReference.trim() === "";
+
+  const activeBreakdown = resolveShiftBreakdown(report);
+  const activeSaleCount = resolveShiftSaleCount(report);
+  const controlCountedScaled = parseMoneyInput(controlCountedCash);
+  const controlDifferenceScaled =
+    controlCountedScaled != null ? controlCountedScaled - (active?.expected_cash ?? 0) : null;
+  const controlDifferenceCents =
+    controlDifferenceScaled != null ? roundToCents(controlDifferenceScaled) : null;
+
+  const xTicketData: ShiftReportPrintData | null = active
+    ? {
+        kind: "X",
+        businessName,
+        emissionPoint: active.emission_point || emissionPoint,
+        operatorName: active.operator_name || operatorName || operatorId,
+        openedAt: active.opened_at,
+        generatedAt: report?.generated_at,
+        closedAt: active.closed_at,
+        openingCash: active.opening_cash ?? 0,
+        cashSales: active.cash_sales ?? 0,
+        cardSales: active.card_sales ?? 0,
+        transferSales: active.transfer_sales ?? 0,
+        totalSales:
+          active.total_sales ??
+          (active.cash_sales ?? 0) + (active.card_sales ?? 0) + (active.transfer_sales ?? 0),
+        cashIn: active.cash_in ?? 0,
+        cashOut: active.cash_out ?? 0,
+        expectedCash: active.expected_cash ?? 0,
+        countedCash: controlCountedScaled ?? undefined,
+        differenceCash: controlDifferenceCents ?? undefined,
+        breakdown: activeBreakdown,
+      }
+    : null;
+
+  const zTicketData: ShiftReportPrintData | null = closed
+    ? {
+        kind: "Z",
+        businessName,
+        emissionPoint: closed.emission_point || emissionPoint,
+        operatorName: closed.operator_name || operatorName || operatorId,
+        openedAt: closed.opened_at,
+        generatedAt: report?.generated_at,
+        closedAt: closed.closed_at,
+        openingCash: closed.opening_cash ?? 0,
+        cashSales: closed.cash_sales ?? 0,
+        cardSales: closed.card_sales ?? 0,
+        transferSales: closed.transfer_sales ?? 0,
+        totalSales:
+          closed.total_sales ??
+          (closed.cash_sales ?? 0) + (closed.card_sales ?? 0) + (closed.transfer_sales ?? 0),
+        cashIn: closed.cash_in ?? 0,
+        cashOut: closed.cash_out ?? 0,
+        expectedCash: closed.expected_cash ?? 0,
+        countedCash: closed.counted_cash ?? undefined,
+        differenceCash: closed.difference_cash ?? undefined,
+        differenceReason: closed.difference_reason ?? undefined,
+        zFolio: closed.z_folio ?? undefined,
+        breakdown: resolveShiftBreakdown(report),
+      }
+    : null;
 
   return (
     <div
@@ -315,11 +396,80 @@ export default function ShiftDrawerDialog({
 
           {active && (
             <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>Punto de emisión: <strong className="text-foreground">{active.emission_point || emissionPoint}</strong></span>
+                <span>Operador: <strong className="text-foreground">{active.operator_name || operatorName || operatorId}</strong></span>
+                {active.opened_at && <span>Apertura: {formatReceiptIssuedAt(active.opened_at)}</span>}
+                {report?.generated_at && <span>Generado: {formatReceiptIssuedAt(report.generated_at)}</span>}
+              </div>
+
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Fondo inicial</p><p className="font-bold">{formatScaledMoney(active.opening_cash)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas efectivo</p><p className="font-bold">{formatScaledMoney(active.cash_sales ?? 0)}</p></div>
-                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Entradas/Salidas</p><p className="font-bold">{formatScaledMoney((active.cash_in ?? 0) - (active.cash_out ?? 0))}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas tarjeta</p><p className="font-bold">{formatScaledMoney(active.card_sales ?? 0)}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Ventas transferencia</p><p className="font-bold">{formatScaledMoney(active.transfer_sales ?? 0)}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Total ventas</p><p className="font-bold">{formatScaledMoney(active.total_sales ?? (active.cash_sales ?? 0) + (active.card_sales ?? 0) + (active.transfer_sales ?? 0))}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Entradas</p><p className="font-bold">{formatScaledMoney(active.cash_in ?? 0)}</p></div>
+                <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Salidas</p><p className="font-bold">{formatScaledMoney(active.cash_out ?? 0)}</p></div>
                 <div className="rounded-lg border border-border p-3"><p className="text-[11px] text-muted-foreground">Efectivo esperado</p><p className="font-bold">{formatScaledMoney(active.expected_cash ?? 0)}</p></div>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Desglose por tipo</h3>
+                  <span className="text-[11px] text-muted-foreground">Ventas: {activeSaleCount}</span>
+                </div>
+                {activeBreakdown.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Sin movimientos registrados.</p>
+                ) : (
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th className="py-1 font-medium">Tipo</th>
+                        <th className="py-1 text-right font-medium">Cant.</th>
+                        <th className="py-1 text-right font-medium">Monto</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeBreakdown.map((row) => (
+                        <tr key={row.movement_type} className="border-t border-border">
+                          <td className="py-1">{movementTypeLabel(row.movement_type)}</td>
+                          <td className="py-1 text-right font-mono">{row.count}</td>
+                          <td className="py-1 text-right font-mono">{formatScaledMoney(row.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                <h3 className="text-sm font-semibold">Conteo de control X</h3>
+                <p className="text-[11px] text-muted-foreground">Control local: no cierra el turno ni se guarda.</p>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Conteo de control (USD)
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={controlCountedCash}
+                    onChange={(e) => setControlCountedCash(sanitizeMoneyInput(e.target.value))}
+                  />
+                </label>
+                {controlDifferenceCents != null && (
+                  <p className="text-xs">
+                    Diferencia local: <span className="font-mono font-semibold">{formatScaledMoney(controlDifferenceCents)}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                <h3 className="text-sm font-semibold">Entrega de turno</h3>
+                <p className="text-xs text-muted-foreground">
+                  <strong className="text-foreground">Ruta con supervisor (MANAGER/ADMIN):</strong> ejecutar el Cierre Z para sellar la responsabilidad y abrir un turno nuevo con el fondo declarado por el entrante.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  <strong className="text-foreground">Ruta sin supervisor:</strong> imprimir el Corte X de entrega con el conteo y las firmas; un supervisor debe cerrar el Z. El turno saliente puede permanecer abierto.
+                </p>
               </div>
 
               <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
@@ -404,6 +554,23 @@ export default function ShiftDrawerDialog({
                   </Button>
                 </div>
               )}
+
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Ticket térmico X</h3>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowTicket((v) => !v)} aria-expanded={showTicket}>
+                    {showTicket ? "Ocultar ticket X" : "Ver ticket X"}
+                  </Button>
+                </div>
+                {showTicket && xTicketData && (
+                  <ShiftReportPrint
+                    data={xTicketData}
+                    width={ticketWidth}
+                    onWidthChange={setTicketWidth}
+                    printLabel="Imprimir Corte X"
+                  />
+                )}
+              </div>
             </div>
           )}
 
@@ -412,7 +579,7 @@ export default function ShiftDrawerDialog({
               <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Cierre Z</h3>{differenceBadge(closedDifferenceCents)}</div>
               {closed.z_folio != null && (
                 <p className="text-sm">
-                  Folio Z: <span className="font-mono font-bold">{formatZFolio(closed.z_folio)}</span>
+                  Folio Z: <span className="font-mono font-bold">{formatShiftZFolio(closed.z_folio)}</span>
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-sm">
@@ -423,6 +590,22 @@ export default function ShiftDrawerDialog({
               {closed.difference_reason && (
                 <p className="text-xs text-muted-foreground">Motivo: {closed.difference_reason}</p>
               )}
+              <div className="flex flex-col gap-2 border-t border-border pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Ticket térmico Z</h3>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowTicket((v) => !v)} aria-expanded={showTicket}>
+                    {showTicket ? "Ocultar ticket Z" : "Ver ticket Z"}
+                  </Button>
+                </div>
+                {showTicket && zTicketData && (
+                  <ShiftReportPrint
+                    data={zTicketData}
+                    width={ticketWidth}
+                    onWidthChange={setTicketWidth}
+                    printLabel="Imprimir Corte Z"
+                  />
+                )}
+              </div>
             </div>
           )}
 

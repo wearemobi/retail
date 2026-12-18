@@ -158,7 +158,8 @@ export type ShiftMovementType =
   | "CASH_OUT"
   | "SALE_CASH"
   | "SALE_CARD"
-  | "SALE_TRANSFER";
+  | "SALE_TRANSFER"
+  | "LATE_SALE";
 
 export interface CashShift {
   id: string;
@@ -172,6 +173,7 @@ export interface CashShift {
   cash_sales?: number;
   card_sales?: number;
   transfer_sales?: number;
+  total_sales?: number;
   cash_in?: number;
   cash_out?: number;
   expected_cash?: number;
@@ -197,10 +199,19 @@ export interface CashShiftMovement {
   created_at?: string;
 }
 
+export interface ShiftMovementSummary {
+  movement_type: string;
+  count: number;
+  amount: number; // 10^-4
+}
+
 export interface CashShiftReport {
   shift: CashShift;
   movements?: CashShiftMovement[];
   movement_count?: number;
+  generated_at?: string;
+  breakdown?: ShiftMovementSummary[];
+  sale_count?: number;
 }
 
 export interface CalculateCartItemInput {

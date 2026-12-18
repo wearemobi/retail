@@ -2,8 +2,14 @@ import { Printer } from "lucide-react";
 import QRCode from "react-qr-code";
 import { Button, cn } from "@retail/common";
 import { formatScaledMoney, formatScaledQuantity } from "../../lib/quantity";
+import {
+  thermalPaperClass,
+  thermalPrintStyles,
+  THERMAL_PAPER_WIDTHS,
+  type ThermalPaperWidth,
+} from "./thermalPrint";
 
-export type ThermalPaperWidth = "80mm" | "58mm";
+export type { ThermalPaperWidth };
 
 export interface ThermalReceiptLine {
   description: string;
@@ -110,7 +116,7 @@ export default function ThermalReceiptPrint({
   printLabel = "Imprimir Ticket",
 }: ThermalReceiptPrintProps) {
   const verifyUrl = mhVerificationUrl(data.generationCode, data.issuedAt, data.ambiente);
-  const paperClass = width === "58mm" ? "w-[210px]" : "w-[300px]";
+  const paperClass = thermalPaperClass(width);
   const mhStatus = formatMhStatus(data.mhStatus);
   const issuedAt = formatReceiptIssuedAt(data.issuedAt);
   const issuerTitle =
@@ -127,7 +133,7 @@ export default function ThermalReceiptPrint({
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">Ancho</span>
           <div className="flex gap-1">
-            {(["80mm", "58mm"] as const).map((option) => (
+            {THERMAL_PAPER_WIDTHS.map((option) => (
               <Button
                 key={option}
                 type="button"
@@ -238,27 +244,7 @@ export default function ThermalReceiptPrint({
         </article>
       </div>
 
-      <style>{`
-        @media print {
-          body * { visibility: hidden !important; }
-          .thermal-print-area, .thermal-print-area * { visibility: visible !important; }
-          .thermal-print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            border: 0 !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            background: white !important;
-          }
-          .thermal-receipt {
-            width: ${width === "58mm" ? "58mm" : "80mm"} !important;
-            max-width: ${width === "58mm" ? "58mm" : "80mm"} !important;
-          }
-          .thermal-print-controls { display: none !important; }
-        }
-      `}</style>
+      <style>{thermalPrintStyles(width)}</style>
     </div>
   );
 }
