@@ -11,7 +11,7 @@ import {
   type CashShift,
   type CashShiftReport,
 } from "../../lib/api";
-import { formatScaledMoney, parseMoneyInput } from "../../lib/quantity";
+import { formatScaledMoney, parseMoneyInput, roundToCents } from "../../lib/quantity";
 import { useAuthStore } from "../../store/auth";
 
 interface ShiftDrawerDialogProps {
@@ -96,6 +96,7 @@ export default function ShiftDrawerDialog({
   const [movementReference, setMovementReference] = useState("");
   const [countedCash, setCountedCash] = useState("");
   const [differenceReason, setDifferenceReason] = useState("");
+  const [forceReason, setForceReason] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export default function ShiftDrawerDialog({
     let cancelled = false;
     setLoading(true);
     setError("");
+    setForceReason(false);
     fetchCurrentShift(operatorId, emissionPoint)
       .then(async (current) => {
         if (cancelled) return;
@@ -135,6 +137,7 @@ export default function ShiftDrawerDialog({
     ]);
     setShift(current);
     setReport(rep);
+    setForceReason(false);
     onShiftChange?.(current);
   }
 
@@ -208,7 +211,10 @@ export default function ShiftDrawerDialog({
       setError("Ingresa el efectivo contado.");
       return;
     }
-    const needsReason = scaled !== (active?.expected_cash ?? 0);
+    // The reason is only required for a real cent-level difference, matching
+    // the backend comparison (SPEC-W259). forceReason covers the fallback when
+    // the backend still answers difference-reason-required.
+    const needsReason = roundToCents(scaled - (active?.expected_cash ?? 0)) !== 0 || forceReason;
     if (needsReason && differenceReason.trim().length < 4) {
       setError("El motivo de diferencia es obligatorio (mínimo 4 caracteres).");
       return;
@@ -224,8 +230,15 @@ export default function ShiftDrawerDialog({
       setReport(result.report);
       setCountedCash("");
       setDifferenceReason("");
+      setForceReason(false);
       onShiftChange?.(result.shift.status === "OPEN" ? result.shift : null);
     } catch (e) {
+      // Fallback: the backend may still enforce the reason (SPEC-W259 not
+      // deployed yet). Reveal the field instead of blocking the form.
+      const { type } = (e ?? {}) as { type?: string };
+      if (type?.endsWith("/difference-reason-required")) {
+        setForceReason(true);
+      }
       setError(shiftErrorMessage(e, "No se pudo cerrar el turno."));
     } finally {
       setBusy(false);
@@ -234,9 +247,11 @@ export default function ShiftDrawerDialog({
 
   const active = shift?.status === "OPEN" ? shift : null;
   const closed = shift?.status === "CLOSED" ? shift : null;
+  const closedDifferenceCents = closed?.difference_cash != null ? roundToCents(closed.difference_cash) : null;
   const parsedCounted = parseMoneyInput(countedCash);
   const countedDifference = parsedCounted != null ? parsedCounted - (active?.expected_cash ?? 0) : null;
-  const differenceRequired = countedDifference != null && countedDifference !== 0;
+  const countedDifferenceCents = countedDifference != null ? roundToCents(countedDifference) : null;
+  const differenceRequired = forceReason || (countedDifferenceCents != null && countedDifferenceCents !== 0);
   const differenceReasonValid = differenceReason.trim().length >= 4;
   const referenceRequired = movementType === "CASH_OUT";
   const referenceMissing = referenceRequired && movementReference.trim() === "";
@@ -352,13 +367,19 @@ export default function ShiftDrawerDialog({
                       type="text"
                       inputMode="decimal"
                       value={countedCash}
-                      onChange={(e) => setCountedCash(sanitizeMoneyInput(e.target.value))}
+                      onChange={(e) => {
+                        setCountedCash(sanitizeMoneyInput(e.target.value));
+                        setForceReason(false);
+                      }}
                     />
                   </label>
-                  {countedDifference != null && (
+                  {countedDifference != null && countedDifferenceCents != null && (
                     <p className="text-xs text-muted-foreground">
-                      Diferencia: {formatScaledMoney(countedDifference)}
+                      Diferencia: {formatScaledMoney(countedDifferenceCents)}
                     </p>
+                  )}
+                  {!differenceRequired && countedDifference != null && countedDifference !== 0 && (
+                    <p className="text-[11px] text-muted-foreground">Residuo sub-centavo por redondeo; no requiere motivo.</p>
                   )}
                   {differenceRequired && (
                     <label className="flex flex-col gap-1 text-xs font-medium">
@@ -388,7 +409,7 @@ export default function ShiftDrawerDialog({
 
           {closed && (
             <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
-              <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Cierre Z</h3>{differenceBadge(closed.difference_cash)}</div>
+              <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Cierre Z</h3>{differenceBadge(closedDifferenceCents)}</div>
               {closed.z_folio != null && (
                 <p className="text-sm">
                   Folio Z: <span className="font-mono font-bold">{formatZFolio(closed.z_folio)}</span>
@@ -397,7 +418,7 @@ export default function ShiftDrawerDialog({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-sm">
                 <div><p className="text-muted-foreground text-xs">Esperado</p><p className="font-bold">{formatScaledMoney(closed.expected_cash ?? 0)}</p></div>
                 <div><p className="text-muted-foreground text-xs">Contado</p><p className="font-bold">{formatScaledMoney(closed.counted_cash ?? 0)}</p></div>
-                <div><p className="text-muted-foreground text-xs">Diferencia</p><p className="font-bold">{formatScaledMoney(closed.difference_cash ?? 0)}</p></div>
+                <div><p className="text-muted-foreground text-xs">Diferencia</p><p className="font-bold">{formatScaledMoney(closedDifferenceCents ?? 0)}</p></div>
               </div>
               {closed.difference_reason && (
                 <p className="text-xs text-muted-foreground">Motivo: {closed.difference_reason}</p>
