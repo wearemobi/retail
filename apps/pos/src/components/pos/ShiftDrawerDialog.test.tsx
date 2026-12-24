@@ -10,9 +10,16 @@ const shiftApi = vi.hoisted(() => ({
   openShift: vi.fn(),
   recordShiftMovement: vi.fn(),
   closeShift: vi.fn(),
+  getShiftSettings: vi.fn(),
+  getCurrentShiftByPoint: vi.fn(),
+  handoffShift: vi.fn(),
+  fetchCashiers: vi.fn(),
 }));
 
-const authState = vi.hoisted(() => ({ roles: ["MANAGER"] as string[] }));
+const authState = vi.hoisted(() => ({
+  roles: ["MANAGER"] as string[],
+  logout: vi.fn(),
+}));
 
 vi.mock("../../lib/api", () => ({
   getCurrentEmissionPoint: () => "M001",
@@ -23,11 +30,21 @@ vi.mock("../../lib/api", () => ({
   openShift: shiftApi.openShift,
   recordShiftMovement: shiftApi.recordShiftMovement,
   closeShift: shiftApi.closeShift,
+  getShiftSettings: shiftApi.getShiftSettings,
+  getCurrentShiftByPoint: shiftApi.getCurrentShiftByPoint,
+  handoffShift: shiftApi.handoffShift,
+  fetchCashiers: shiftApi.fetchCashiers,
 }));
 
 vi.mock("../../store/auth", () => ({
   useAuthStore: (sel: (s: any) => unknown) =>
-    sel({ operatorId: "op1", operatorName: "Alice", businessId: "b1", roles: authState.roles }),
+    sel({
+      operatorId: "op1",
+      operatorName: "Alice",
+      businessId: "b1",
+      roles: authState.roles,
+      logout: authState.logout,
+    }),
 }));
 
 const openShift = {
@@ -50,6 +67,18 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     shiftApi.openShift.mockReset();
     shiftApi.recordShiftMovement.mockReset();
     shiftApi.closeShift.mockReset();
+    shiftApi.getShiftSettings.mockReset();
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+    });
+    shiftApi.getCurrentShiftByPoint.mockReset();
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(null);
+    shiftApi.handoffShift.mockReset();
+    shiftApi.fetchCashiers.mockReset();
+    shiftApi.fetchCashiers.mockResolvedValue([]);
+    authState.logout.mockReset();
     shiftApi.fetchCurrentShift.mockResolvedValue(null);
     shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
   });
@@ -386,6 +415,18 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     shiftApi.fetchTenantFiscalProfile.mockReset();
     shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
     shiftApi.closeShift.mockReset();
+    shiftApi.getShiftSettings.mockReset();
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+    });
+    shiftApi.getCurrentShiftByPoint.mockReset();
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(null);
+    shiftApi.handoffShift.mockReset();
+    shiftApi.fetchCashiers.mockReset();
+    shiftApi.fetchCashiers.mockResolvedValue([]);
+    authState.logout.mockReset();
   });
   afterEach(() => cleanup());
 
@@ -611,6 +652,159 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     expect(ticket?.textContent).toContain("$40.00");
     expect(ticket?.textContent).toContain("Diferencia");
     expect(ticket?.textContent).toContain("$1.10");
+  });
+});
+
+describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
+  beforeEach(() => {
+    authState.roles = ["MANAGER"];
+    authState.logout.mockReset();
+    shiftApi.fetchCurrentShift.mockReset();
+    shiftApi.fetchShiftReport.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
+    shiftApi.getShiftSettings.mockReset();
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+    });
+    shiftApi.getCurrentShiftByPoint.mockReset();
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(null);
+    shiftApi.handoffShift.mockReset();
+    shiftApi.fetchCashiers.mockReset();
+    shiftApi.fetchCashiers.mockResolvedValue([]);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+  });
+  afterEach(() => cleanup());
+
+  it("shows PARALLEL badge and banner without handoff action", async () => {
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+
+    const badge = await screen.findByTestId("shift-mode-badge");
+    await waitFor(() => expect(badge).toHaveAttribute("data-mode", "PARALLEL"));
+    expect(badge).toHaveTextContent("Paralelo");
+    expect(
+      await screen.findByText(
+        "Varios operadores pueden vender en paralelo; cada turno es independiente.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cambiar turno" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Cambio de turno$/)).not.toBeInTheDocument();
+  });
+
+  it("shows Secuencial badge and Cambiar turno only to MANAGER, loading the point shift", async () => {
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "SEQUENTIAL",
+    });
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+
+    const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    const badge = await screen.findByTestId("shift-mode-badge");
+    await waitFor(() => expect(badge).toHaveAttribute("data-mode", "SEQUENTIAL"));
+    expect(badge).toHaveTextContent("Secuencial");
+    expect(await screen.findByRole("button", { name: "Cambiar turno" })).toBeInTheDocument();
+    await waitFor(() => expect(shiftApi.getCurrentShiftByPoint).toHaveBeenCalledWith("M001"));
+    expect(shiftApi.fetchCurrentShift).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(
+        "Varios operadores pueden vender en paralelo; cada turno es independiente.",
+      ),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    authState.roles = ["CASHIER"];
+    shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.getCurrentShiftByPoint.mockClear();
+    shiftApi.fetchCurrentShift.mockClear();
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/Movimiento de caja chica/i)).toBeInTheDocument();
+    expect(screen.getByTestId("shift-mode-badge")).toHaveTextContent("Secuencial");
+    expect(screen.queryByRole("button", { name: "Cambiar turno" })).not.toBeInTheDocument();
+    expect(shiftApi.getCurrentShiftByPoint).not.toHaveBeenCalled();
+    expect(shiftApi.fetchCurrentShift).toHaveBeenCalledWith("op1", "M001");
+  });
+
+  it("completes handoff showing Z summary and incoming opening cash, then logs out on finish", async () => {
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "SEQUENTIAL",
+    });
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+    shiftApi.fetchCashiers.mockResolvedValue([
+      { id: "op1", username: "alice", display_name: "Alice" },
+      { id: "op2", username: "bob", display_name: "Bob" },
+    ]);
+    const outgoing = {
+      ...openShift,
+      status: "CLOSED" as const,
+      operator_name: "Alice",
+      emission_point: "M001",
+      counted_cash: 150000,
+      difference_cash: -10000,
+      difference_reason: "faltante de cambio",
+      z_folio: 33,
+      closed_at: "2026-12-18T15:10:00Z",
+    };
+    const incoming = {
+      id: "shift-2",
+      status: "OPEN" as const,
+      operator_id: "op2",
+      operator_name: "Bob",
+      emission_point: "M001",
+      opening_cash: 150000,
+      expected_cash: 150000,
+      handover_from_shift_id: "shift-1",
+    };
+    shiftApi.handoffShift.mockResolvedValue({
+      outgoing_shift: outgoing,
+      incoming_shift: incoming,
+      report: { shift: outgoing, movements: [], movement_count: 0, breakdown: [] },
+    });
+    const onClose = vi.fn();
+
+    render(<ShiftDrawerDialog open onClose={onClose} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Cambiar turno" }));
+    const handoffDialog = await screen.findByRole("dialog", { name: "Cambiar turno" });
+    await within(handoffDialog).findByRole("option", { name: "Bob (bob)" });
+    fireEvent.change(within(handoffDialog).getByLabelText(/Efectivo contado \(USD\)/i), {
+      target: { value: "15.00" },
+    });
+    fireEvent.change(within(handoffDialog).getByLabelText(/Motivo de diferencia/i), {
+      target: { value: "faltante de cambio" },
+    });
+    fireEvent.change(within(handoffDialog).getByLabelText(/Operador entrante/i), {
+      target: { value: "op2" },
+    });
+    fireEvent.click(
+      within(handoffDialog).getByRole("button", { name: /Confirmar cambio de turno/i }),
+    );
+
+    await waitFor(() => expect(shiftApi.handoffShift).toHaveBeenCalled());
+    expect(shiftApi.handoffShift).toHaveBeenCalledWith("shift-1", {
+      counted_cash: 150000,
+      difference_reason: "faltante de cambio",
+      incoming_operator_id: "op2",
+    });
+    expect(await screen.findByText(/Cambio de turno completado/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Z-000033").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("handoff-incoming-opening-cash")).toHaveTextContent("$15.00");
+    expect(screen.getByText("CIERRE Z (DEFINITIVO)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Imprimir Corte Z/i })).toBeInTheDocument();
+    expect(authState.logout).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Finalizar y cerrar sesión" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(authState.logout).toHaveBeenCalledTimes(1);
   });
 });
 
