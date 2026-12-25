@@ -7,13 +7,18 @@ import {
   fetchShiftReport,
   fetchTenantFiscalProfile,
   getCurrentEmissionPoint,
+  getCurrentShiftByPoint,
+  getShiftSettings,
   openShift,
   recordShiftMovement,
   type CashShift,
   type CashShiftReport,
+  type HandoffShiftResult,
+  type ShiftMode,
 } from "../../lib/api";
 import { formatScaledMoney, parseMoneyInput, roundToCents } from "../../lib/quantity";
 import { useAuthStore } from "../../store/auth";
+import ShiftHandoffDialog from "./ShiftHandoffDialog";
 import ShiftReportPrint, {
   formatShiftZFolio,
   movementTypeLabel,
@@ -72,6 +77,17 @@ function shiftErrorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+function openShiftErrorMessage(e: unknown, fallback: string): string {
+  const { status, type } = (e ?? {}) as { status?: number; type?: string };
+  if (status === 409 && (type?.endsWith("/sequential-shift-open") || type?.endsWith("/conflict"))) {
+    return "Ya hay un turno abierto en este punto de emisión. El cambio de turno lo realiza un gerente o administrador.";
+  }
+  if (status === 403) {
+    return "No tienes permiso para abrir un turno en este punto de emisión.";
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
 export default function ShiftDrawerDialog({
   open,
   onClose,
@@ -82,12 +98,16 @@ export default function ShiftDrawerDialog({
   const operatorName = useAuthStore((s) => s.operatorName);
   const businessId = useAuthStore((s) => s.businessId);
   const roles = useAuthStore((s) => s.roles);
+  const logout = useAuthStore((s) => s.logout);
   const canCloseShift = hasCloseRole(roles);
   const emissionPoint = getCurrentEmissionPoint();
   const [shift, setShift] = useState<CashShift | null>(null);
   const [report, setReport] = useState<CashShiftReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [shiftMode, setShiftMode] = useState<ShiftMode>("PARALLEL");
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [handoffResult, setHandoffResult] = useState<HandoffShiftResult | null>(null);
   const [openingCash, setOpeningCash] = useState("0.00");
   const [movementType, setMovementType] = useState<"CASH_IN" | "CASH_OUT">("CASH_IN");
   const [movementAmount, setMovementAmount] = useState("");
@@ -125,8 +145,24 @@ export default function ShiftDrawerDialog({
     setForceReason(false);
     setControlCountedCash("");
     setShowTicket(false);
-    fetchCurrentShift(operatorId, emissionPoint)
-      .then(async (current) => {
+    setHandoffOpen(false);
+    setHandoffResult(null);
+    setShiftMode("PARALLEL");
+    (async () => {
+      let mode: ShiftMode = "PARALLEL";
+      try {
+        const settings = await getShiftSettings(emissionPoint);
+        if (settings?.mode === "SEQUENTIAL") mode = "SEQUENTIAL";
+      } catch {
+        mode = "PARALLEL";
+      }
+      if (cancelled) return;
+      setShiftMode(mode);
+      try {
+        const current =
+          canCloseShift && mode === "SEQUENTIAL"
+            ? await getCurrentShiftByPoint(emissionPoint)
+            : await fetchCurrentShift(operatorId, emissionPoint);
         if (cancelled) return;
         setShift(current);
         onShiftChange?.(current);
@@ -136,25 +172,25 @@ export default function ShiftDrawerDialog({
         } else {
           setReport(null);
         }
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      })
-      .finally(() => {
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo consultar el turno actual.");
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [open, operatorId, onShiftChange]);
+  }, [open, operatorId, emissionPoint, canCloseShift, onShiftChange]);
 
   if (!open) return null;
 
   async function refresh(id: string) {
-    const [current, rep] = await Promise.all([
-      fetchCurrentShift(operatorId, emissionPoint),
-      fetchShiftReport(id),
-    ]);
+    const loadCurrent =
+      canCloseShift && shiftMode === "SEQUENTIAL"
+        ? getCurrentShiftByPoint(emissionPoint)
+        : fetchCurrentShift(operatorId, emissionPoint);
+    const [current, rep] = await Promise.all([loadCurrent, fetchShiftReport(id)]);
     setShift(current);
     setReport(rep);
     setForceReason(false);
@@ -182,7 +218,7 @@ export default function ShiftDrawerDialog({
       onShiftOpened?.({ emissionPoint, openingCash: scaled });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo abrir el turno.");
+      setError(openShiftErrorMessage(e, "No se pudo abrir el turno."));
     } finally {
       setBusy(false);
     }
@@ -267,6 +303,19 @@ export default function ShiftDrawerDialog({
     }
   }
 
+  function handleHandoffCompleted(result: HandoffShiftResult) {
+    setHandoffOpen(false);
+    setHandoffResult(result);
+    setShift(result.outgoing_shift);
+    setReport(result.report);
+    setCountedCash("");
+    setControlCountedCash("");
+    setDifferenceReason("");
+    setForceReason(false);
+    setShowTicket(false);
+    onShiftChange?.(result.outgoing_shift.status === "OPEN" ? result.outgoing_shift : null);
+  }
+
   const active = shift?.status === "OPEN" ? shift : null;
   const closed = shift?.status === "CLOSED" ? shift : null;
   const closedDifferenceCents = closed?.difference_cash != null ? roundToCents(closed.difference_cash) : null;
@@ -293,13 +342,14 @@ export default function ShiftDrawerDialog({
     kind: "X" | "Z",
     s: CashShift,
     extra: Partial<ShiftReportPrintData>,
+    reportSource: CashShiftReport | null = report,
   ): ShiftReportPrintData => ({
     kind,
     businessName,
     emissionPoint: s.emission_point || emissionPoint,
     operatorName: s.operator_name || operatorName || operatorId,
     openedAt: s.opened_at,
-    generatedAt: report?.generated_at,
+    generatedAt: reportSource?.generated_at,
     closedAt: s.closed_at,
     openingCash: s.opening_cash ?? 0,
     cashSales: s.cash_sales ?? 0,
@@ -309,7 +359,7 @@ export default function ShiftDrawerDialog({
     cashIn: s.cash_in ?? 0,
     cashOut: s.cash_out ?? 0,
     expectedCash: s.expected_cash ?? 0,
-    breakdown: activeBreakdown,
+    breakdown: resolveShiftBreakdown(reportSource),
     ...extra,
   });
 
@@ -327,6 +377,29 @@ export default function ShiftDrawerDialog({
         differenceReason: closed.difference_reason ?? undefined,
         zFolio: closed.z_folio ?? undefined,
       })
+    : null;
+
+  const handoffDifferenceCents = handoffResult
+    ? handoffResult.outgoing_shift.difference_cash != null
+      ? roundToCents(handoffResult.outgoing_shift.difference_cash)
+      : null
+    : null;
+
+  const handoffTicketData: ShiftReportPrintData | null = handoffResult
+    ? buildTicketData(
+        "Z",
+        handoffResult.outgoing_shift,
+        {
+          countedCash:
+            handoffResult.outgoing_shift.counted_cash ??
+            handoffResult.incoming_shift.opening_cash ??
+            undefined,
+          differenceCash: handoffDifferenceCents ?? undefined,
+          differenceReason: handoffResult.outgoing_shift.difference_reason ?? undefined,
+          zFolio: handoffResult.outgoing_shift.z_folio ?? undefined,
+        },
+        handoffResult.report,
+      )
     : null;
 
   return (
@@ -349,6 +422,13 @@ export default function ShiftDrawerDialog({
             <Wallet className="h-4 w-4 text-accent-brand" aria-hidden="true" data-icon="inline-start" />
             <h2 id="shift-dialog-title" className="text-base font-bold">Turno de Caja</h2>
             {shiftBadge(shift?.status)}
+            <Badge
+              variant={shiftMode === "SEQUENTIAL" ? "default" : "secondary"}
+              data-testid="shift-mode-badge"
+              data-mode={shiftMode}
+            >
+              {shiftMode === "SEQUENTIAL" ? "Secuencial" : "Paralelo"}
+            </Badge>
           </div>
           <Button variant="ghost" size="xs" className="h-8 w-8 px-0" onClick={onClose} disabled={busy} aria-label="Cerrar">
             <X className="h-4 w-4" aria-hidden="true" data-icon="inline-end" />
@@ -364,6 +444,120 @@ export default function ShiftDrawerDialog({
             </div>
           )}
 
+          {!loading && !handoffResult && shiftMode === "PARALLEL" && (
+            <div className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Varios operadores pueden vender en paralelo; cada turno es independiente.
+            </div>
+          )}
+
+          {handoffResult ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-border p-4" data-testid="shift-handoff-summary">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold">Cambio de turno completado</h3>
+                {differenceBadge(handoffDifferenceCents)}
+              </div>
+              <div className="flex flex-col gap-1 text-sm">
+                <p>
+                  Turno saliente cerrado (Z):{" "}
+                  <strong>
+                    {handoffResult.outgoing_shift.operator_name ||
+                      handoffResult.outgoing_shift.operator_id ||
+                      operatorName ||
+                      operatorId}
+                  </strong>
+                </p>
+                {handoffResult.outgoing_shift.z_folio != null && (
+                  <p>
+                    Folio Z:{" "}
+                    <span className="font-mono font-bold">
+                      {formatShiftZFolio(handoffResult.outgoing_shift.z_folio)}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-muted-foreground">Esperado</p>
+                  <p className="font-bold">
+                    {formatScaledMoney(handoffResult.outgoing_shift.expected_cash ?? 0)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Contado</p>
+                  <p className="font-bold">
+                    {formatScaledMoney(
+                      handoffResult.outgoing_shift.counted_cash ??
+                        handoffResult.incoming_shift.opening_cash ??
+                        0,
+                    )}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Diferencia</p>
+                  <p className="font-bold">{formatScaledMoney(handoffDifferenceCents ?? 0)}</p>
+                </div>
+              </div>
+              {handoffResult.outgoing_shift.difference_reason && (
+                <p className="text-xs text-muted-foreground">
+                  Motivo: {handoffResult.outgoing_shift.difference_reason}
+                </p>
+              )}
+              <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                <p className="text-xs text-muted-foreground">Turno entrante abierto</p>
+                <p className="font-semibold">
+                  {handoffResult.incoming_shift.operator_name ||
+                    handoffResult.incoming_shift.operator_id ||
+                    "Operador entrante"}
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <span>
+                    Fondo inicial (arrastre):{" "}
+                    <strong className="font-mono text-foreground" data-testid="handoff-incoming-opening-cash">
+                      {formatScaledMoney(handoffResult.incoming_shift.opening_cash ?? 0)}
+                    </strong>
+                  </span>
+                  <span>
+                    Efectivo esperado:{" "}
+                    <strong className="font-mono text-foreground">
+                      {formatScaledMoney(
+                        handoffResult.incoming_shift.expected_cash ??
+                          handoffResult.incoming_shift.opening_cash ??
+                          0,
+                      )}
+                    </strong>
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  El turno entrante inicia con el efectivo contado como fondo inicial.
+                </p>
+              </div>
+              {handoffTicketData && (
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <h3 className="text-sm font-semibold">Ticket térmico Z del turno saliente</h3>
+                  <ShiftReportPrint
+                    data={handoffTicketData}
+                    width={ticketWidth}
+                    onWidthChange={setTicketWidth}
+                    printLabel="Imprimir Corte Z"
+                  />
+                </div>
+              )}
+              <Button
+                type="button"
+                variant="accent"
+                onClick={() => {
+                  onClose();
+                  logout?.();
+                }}
+              >
+                Finalizar y cerrar sesión
+              </Button>
+              <p className="text-[11px] text-muted-foreground">
+                Cierra la sesión del supervisor para que el operador entrante inicie con su PIN y opere el turno abierto.
+              </p>
+            </div>
+          ) : (
+            <>
           {!loading && !active && !closed && (
             <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
               <h3 className="text-sm font-semibold">Apertura de Turno</h3>
@@ -454,15 +648,42 @@ export default function ShiftDrawerDialog({
                 )}
               </div>
 
-              <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
-                <h3 className="text-sm font-semibold">Entrega de turno</h3>
-                <p className="text-xs text-muted-foreground">
-                  <strong className="text-foreground">Ruta con supervisor (MANAGER/ADMIN):</strong> ejecutar el Cierre Z para sellar la responsabilidad y abrir un turno nuevo con el fondo declarado por el entrante.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  <strong className="text-foreground">Ruta sin supervisor:</strong> imprimir el Corte X de entrega con el conteo y las firmas; un supervisor debe cerrar el Z. El turno saliente puede permanecer abierto.
-                </p>
-              </div>
+              {shiftMode === "PARALLEL" && (
+                <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                  <h3 className="text-sm font-semibold">Entrega de turno</h3>
+                  <p className="text-xs text-muted-foreground">
+                    <strong className="text-foreground">Ruta con supervisor (MANAGER/ADMIN):</strong> ejecutar el Cierre Z para sellar la responsabilidad y abrir un turno nuevo con el fondo declarado por el entrante.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    <strong className="text-foreground">Ruta sin supervisor:</strong> imprimir el Corte X de entrega con el conteo y las firmas; un supervisor debe cerrar el Z. El turno saliente puede permanecer abierto.
+                  </p>
+                </div>
+              )}
+
+              {shiftMode === "SEQUENTIAL" && (
+                <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+                  <h3 className="text-sm font-semibold">Cambio de turno</h3>
+                  {canCloseShift ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        La caja está en modalidad secuencial: un solo turno abierto por punto. Al cambiar de turno se cierra el turno Z del saliente y se abre uno nuevo para el operador entrante con el efectivo contado como fondo inicial.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="accent"
+                        onClick={() => setHandoffOpen(true)}
+                        disabled={busy}
+                      >
+                        Cambiar turno
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      El cambio de turno lo realiza un gerente o administrador. Pide a tu supervisor que entregue la caja al siguiente operador.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Movimiento de caja chica</h3>
@@ -601,7 +822,10 @@ export default function ShiftDrawerDialog({
             </div>
           )}
 
-          {report && report.movements && report.movements.length > 0 && (
+            </>
+          )}
+
+          {!handoffResult && report && report.movements && report.movements.length > 0 && (
             <div className="mt-4 flex flex-col gap-2">
               <h3 className="text-sm font-semibold">Movimientos ({report.movement_count ?? report.movements.length})</h3>
               <ul className="flex flex-col gap-1 text-xs">
@@ -616,6 +840,15 @@ export default function ShiftDrawerDialog({
           )}
         </div>
       </div>
+
+      {handoffOpen && active && (
+        <ShiftHandoffDialog
+          open
+          shift={active}
+          onClose={() => setHandoffOpen(false)}
+          onCompleted={handleHandoffCompleted}
+        />
+      )}
     </div>
   );
 }

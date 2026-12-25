@@ -153,6 +153,7 @@ export interface Business {
 
 // --- SPEC-W135 / WRTL4: Cash Shifts ---
 export type ShiftStatus = "OPEN" | "CLOSED";
+export type ShiftMode = "PARALLEL" | "SEQUENTIAL";
 export type ShiftMovementType =
   | "CASH_IN"
   | "CASH_OUT"
@@ -185,6 +186,30 @@ export interface CashShift {
   opened_at?: string;
   closed_at?: string | null;
   updated_at?: string;
+  handover_from_shift_id?: string | null;
+  handover_by_user_id?: string | null;
+}
+
+export interface CashShiftSettings {
+  tenant_id?: string;
+  emission_point?: string;
+  mode: ShiftMode;
+  updated_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface HandoffShiftInput {
+  counted_cash: number;
+  difference_reason?: string;
+  incoming_operator_id: string;
+  notes?: string;
+}
+
+export interface HandoffShiftResult {
+  outgoing_shift: CashShift;
+  incoming_shift: CashShift;
+  report: CashShiftReport;
 }
 
 export interface CashShiftMovement {
@@ -772,6 +797,61 @@ async function shiftFetch<T>(path: string, init: RequestInit = {}, fallback: str
     throw err;
   }
   return data as T;
+}
+
+function normalizeShiftMode(value: unknown): ShiftMode {
+  return value === "SEQUENTIAL" ? "SEQUENTIAL" : "PARALLEL";
+}
+
+export async function getCurrentShiftByPoint(
+  emissionPoint = getCurrentEmissionPoint(),
+): Promise<CashShift | null> {
+  const qs = new URLSearchParams({ emission_point: emissionPoint });
+  try {
+    return await shiftFetch<CashShift>(
+      `/v1/shifts/current?${qs.toString()}`,
+      {},
+      "No se pudo consultar el turno del punto de emisión.",
+    );
+  } catch (err) {
+    if ((err as { status?: number })?.status === 404) return null;
+    throw err;
+  }
+}
+
+export async function getShiftSettings(
+  emissionPoint = getCurrentEmissionPoint(),
+): Promise<CashShiftSettings> {
+  const qs = new URLSearchParams({ emission_point: emissionPoint });
+  const data = await shiftFetch<CashShiftSettings>(
+    `/v1/shifts/settings?${qs.toString()}`,
+    {},
+    "No se pudo consultar la modalidad de caja.",
+  );
+  return { ...(data ?? {}), mode: normalizeShiftMode(data?.mode) };
+}
+
+export async function upsertShiftSettings(input: {
+  emission_point: string;
+  mode: ShiftMode;
+}): Promise<CashShiftSettings> {
+  const data = await shiftFetch<CashShiftSettings>(
+    "/v1/shifts/settings",
+    { method: "PUT", body: JSON.stringify(input) },
+    "No se pudo guardar la modalidad de caja.",
+  );
+  return { ...(data ?? {}), mode: normalizeShiftMode(data?.mode) };
+}
+
+export async function handoffShift(
+  shiftId: string,
+  input: HandoffShiftInput,
+): Promise<HandoffShiftResult> {
+  return shiftFetch<HandoffShiftResult>(
+    `/v1/shifts/${encodeURIComponent(shiftId)}/handoff`,
+    { method: "POST", body: JSON.stringify(input) },
+    "No se pudo completar el cambio de turno.",
+  );
 }
 
 export async function fetchCurrentShift(

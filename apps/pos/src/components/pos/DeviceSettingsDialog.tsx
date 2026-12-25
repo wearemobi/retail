@@ -1,15 +1,56 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Settings, X } from "lucide-react";
+import { AlertCircle, Loader2, Settings, X } from "lucide-react";
 import { Button, Input } from "@retail/common";
 import { getEmissionPoint, setEmissionPoint, isValidEmissionPoint, DEFAULT_EMISSION_POINT } from "../../lib/emissionPoint";
-import { fetchTenantEmissionPoints, resolveTenantId } from "../../lib/api";
-import type { CashShift, TenantEmissionPointOption } from "../../lib/api";
+import {
+  fetchTenantEmissionPoints,
+  getShiftSettings,
+  resolveTenantId,
+  upsertShiftSettings,
+} from "../../lib/api";
+import type {
+  CashShift,
+  ShiftMode,
+  TenantEmissionPointOption,
+} from "../../lib/api";
+import { useAuthStore } from "../../store/auth";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   currentShift: CashShift | null;
   onSaved: (emissionPoint: string) => void;
+}
+
+const MODE_ROLES = ["MANAGER", "ADMIN"];
+
+function hasManagerRole(roles: string[] | undefined): boolean {
+  return (roles ?? []).some((role) => MODE_ROLES.includes(role.trim().toUpperCase()));
+}
+
+function modeLabel(mode: ShiftMode): string {
+  return mode === "SEQUENTIAL" ? "Secuencial" : "Paralelo";
+}
+
+function modeErrorMessage(e: unknown): string {
+  const { status, type, message } = (e ?? {}) as {
+    status?: number;
+    type?: string;
+    message?: string;
+  };
+  if (status === 403) {
+    return "Solo un gerente o administrador puede cambiar la modalidad de caja.";
+  }
+  if (type?.endsWith("/sequential-shift-settings-conflict")) {
+    return "No puedes activar la modalidad secuencial mientras haya más de un turno abierto en este punto. Cierra los turnos adicionales primero.";
+  }
+  if (status === 409) {
+    return "No se pudo aplicar la modalidad por un conflicto con los turnos abiertos. Actualiza e inténtalo de nuevo.";
+  }
+  if (status === 400) {
+    return "La modalidad seleccionada no es válida. Elige Paralelo o Secuencial.";
+  }
+  return message || "No se pudo guardar la modalidad de caja.";
 }
 
 function emissionPointLabel(point: TenantEmissionPointOption): string {
@@ -21,17 +62,29 @@ function emissionPointLabel(point: TenantEmissionPointOption): string {
 
 export default function DeviceSettingsDialog({ open, onClose, currentShift, onSaved }: Props) {
   const tenantId = resolveTenantId();
+  const roles = useAuthStore((s) => s.roles);
+  const canEditMode = hasManagerRole(roles);
   const [value, setValue] = useState(DEFAULT_EMISSION_POINT);
   const [error, setError] = useState("");
   const [points, setPoints] = useState<TenantEmissionPointOption[]>([]);
   const [loadingPoints, setLoadingPoints] = useState(false);
   const [pointsLoaded, setPointsLoaded] = useState(false);
+  const [mode, setMode] = useState<ShiftMode>("PARALLEL");
+  const [modeLoading, setModeLoading] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
+  const [modeError, setModeError] = useState("");
+  const [modeNotice, setModeNotice] = useState("");
+
+  const selectedPoint = value.trim().toUpperCase();
+  const validSelectedPoint = isValidEmissionPoint(selectedPoint);
 
   useEffect(() => {
     if (!open) return;
     const current = getEmissionPoint(tenantId);
     setValue(current);
     setError("");
+    setModeError("");
+    setModeNotice("");
     setLoadingPoints(true);
     setPointsLoaded(false);
     let cancelled = false;
@@ -61,6 +114,29 @@ export default function DeviceSettingsDialog({ open, onClose, currentShift, onSa
     };
   }, [open, tenantId]);
 
+  useEffect(() => {
+    if (!open || !validSelectedPoint) return;
+    let cancelled = false;
+    setModeLoading(true);
+    setModeError("");
+    setModeNotice("");
+    getShiftSettings(selectedPoint)
+      .then((settings) => {
+        if (!cancelled) setMode(settings.mode === "SEQUENTIAL" ? "SEQUENTIAL" : "PARALLEL");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMode("PARALLEL");
+        setModeError("No se pudo cargar la modalidad del punto; se muestra modo paralelo por defecto.");
+      })
+      .finally(() => {
+        if (!cancelled) setModeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, validSelectedPoint, selectedPoint]);
+
   if (!open) return null;
 
   const shiftOpen = currentShift?.status === "OPEN";
@@ -71,17 +147,39 @@ export default function DeviceSettingsDialog({ open, onClose, currentShift, onSa
       setError("No puedes cambiar el punto de emisión con un turno abierto. Cierra el turno antes de continuar.");
       return;
     }
-    const normalized = value.trim().toUpperCase();
-    if (!isValidEmissionPoint(normalized)) {
+    if (!validSelectedPoint) {
       setError("Formato inválido. Usa 4 caracteres alfanuméricos, por ejemplo M001 o P001.");
       return;
     }
     try {
-      const saved = setEmissionPoint(tenantId, normalized);
+      const saved = setEmissionPoint(tenantId, selectedPoint);
       onSaved(saved);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar el punto de emisión.");
+    }
+  }
+
+  async function handleApplyMode() {
+    if (!canEditMode) return;
+    if (!validSelectedPoint) {
+      setModeError("Formato inválido del punto de emisión. Usa 4 caracteres alfanuméricos, por ejemplo M001 o P001.");
+      return;
+    }
+    setSavingMode(true);
+    setModeError("");
+    setModeNotice("");
+    try {
+      const saved = await upsertShiftSettings({
+        emission_point: selectedPoint,
+        mode,
+      });
+      setMode(saved.mode === "SEQUENTIAL" ? "SEQUENTIAL" : "PARALLEL");
+      setModeNotice(`Modalidad ${modeLabel(saved.mode)} aplicada para ${selectedPoint}.`);
+    } catch (e) {
+      setModeError(modeErrorMessage(e));
+    } finally {
+      setSavingMode(false);
     }
   }
 
@@ -104,7 +202,7 @@ export default function DeviceSettingsDialog({ open, onClose, currentShift, onSa
           </Button>
         </div>
 
-        <div className="flex flex-col gap-4 p-4">
+        <div className="flex max-h-[85vh] flex-col gap-4 overflow-y-auto p-4">
           <p className="text-xs text-muted-foreground">
             El punto de emisión identifica esta caja física. Se guarda localmente por tenant y se usa en turnos y checkout.
           </p>
@@ -158,6 +256,62 @@ export default function DeviceSettingsDialog({ open, onClose, currentShift, onSa
                   : "Formato: 4 caracteres alfanuméricos (ej. M001, P001)."}
             </span>
           </label>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Modalidad de caja</span>
+              <select
+                aria-label="Modalidad de caja"
+                data-testid="shift-mode-select"
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value === "SEQUENTIAL" ? "SEQUENTIAL" : "PARALLEL");
+                  setModeError("");
+                  setModeNotice("");
+                }}
+                disabled={!canEditMode || modeLoading || !validSelectedPoint}
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <option value="PARALLEL">Paralelo (turnos independientes)</option>
+                <option value="SEQUENTIAL">Secuencial (un turno por caja)</option>
+              </select>
+              <span className="text-[11px] text-muted-foreground">
+                {!canEditMode
+                  ? "Solo un gerente o administrador puede cambiar la modalidad de caja."
+                  : modeLoading
+                    ? "Cargando modalidad del punto de emisión…"
+                    : mode === "SEQUENTIAL"
+                      ? "Un solo turno abierto por punto; el cambio de operador se realiza con Cambiar turno."
+                      : "Varios operadores pueden vender en paralelo; cada turno es independiente."}
+              </span>
+            </label>
+
+            {modeError && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/15 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{modeError}</span>
+              </div>
+            )}
+            {modeNotice && (
+              <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">
+                {modeNotice}
+              </p>
+            )}
+
+            {canEditMode && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleApplyMode()}
+                disabled={savingMode || modeLoading || !validSelectedPoint}
+              >
+                {savingMode ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" data-icon="inline-start" />
+                ) : null}
+                Aplicar modalidad
+              </Button>
+            )}
+          </div>
 
           <div className="flex items-center justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancelar</Button>
