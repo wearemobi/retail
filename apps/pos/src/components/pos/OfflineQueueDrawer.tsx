@@ -1,5 +1,5 @@
 import { AlertCircle, CloudOff, RefreshCw, X } from "lucide-react";
-import { Badge, Button } from "@retail/common";
+import { Badge, Button } from "@wearemobi/ui";
 import type { OfflineSaleRecord } from "../../lib/api";
 import { formatScaledMoney } from "../../lib/quantity";
 

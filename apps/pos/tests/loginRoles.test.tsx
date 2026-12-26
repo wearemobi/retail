@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LoginScreen } from "@retail/common";
-import type { Cashier } from "@retail/common";
+import { LoginScreen } from "@wearemobi/satellite";
+import type { Cashier } from "@wearemobi/satellite";
 
 const roster = [
   { id: "op-1", username: "cajero01", display_name: "Cajero Uno", roles: ["CASHIER"] },

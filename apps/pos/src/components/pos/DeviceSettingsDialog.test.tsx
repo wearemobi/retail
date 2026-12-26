@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import DeviceSettingsDialog from "./DeviceSettingsDialog";
-import { getEmissionPoint, setEmissionPoint } from "../../lib/emissionPoint";
+import { DeviceSettingsDialog, type ShiftApiAdapter, type CashShift } from "@wearemobi/pay/shift";
+import { getEmissionPoint, setEmissionPoint } from "@wearemobi/satellite";
 
 const apiMock = vi.hoisted(() => ({
   resolveTenantId: vi.fn(() => "tenant_test"),
@@ -12,16 +12,32 @@ const apiMock = vi.hoisted(() => ({
 
 const authState = vi.hoisted(() => ({ roles: ["MANAGER"] as string[] }));
 
-vi.mock("../../lib/api", () => ({
-  resolveTenantId: apiMock.resolveTenantId,
-  fetchTenantEmissionPoints: apiMock.fetchTenantEmissionPoints,
+const api = {
   getShiftSettings: apiMock.getShiftSettings,
   upsertShiftSettings: apiMock.upsertShiftSettings,
-}));
+  fetchTenantEmissionPoints: apiMock.fetchTenantEmissionPoints,
+  getEmissionPoint: () => getEmissionPoint("tenant_test"),
+  setEmissionPoint: (emissionPoint: string) => setEmissionPoint("tenant_test", emissionPoint),
+} as unknown as ShiftApiAdapter;
 
-vi.mock("../../store/auth", () => ({
-  useAuthStore: (sel: (s: any) => unknown) => sel({ roles: authState.roles }),
-}));
+function renderSettings(options: {
+  currentShift?: CashShift | null;
+  onSaved?: (point: string) => void;
+  onClose?: () => void;
+} = {}) {
+  return render(
+    <DeviceSettingsDialog
+      open
+      api={api}
+      operator={{ id: "op1", name: "Alice" }}
+      roles={authState.roles}
+      emissionPoint="P001"
+      currentShift={options.currentShift ?? null}
+      onClose={options.onClose ?? vi.fn()}
+      onSaved={options.onSaved ?? vi.fn()}
+    />,
+  );
+}
 
 describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
   beforeEach(() => {
@@ -40,7 +56,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
 
   it("falls back to manual input when there are no registered emission points", async () => {
     apiMock.fetchTenantEmissionPoints.mockResolvedValue([]);
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
+    renderSettings();
 
     const input = await screen.findByLabelText(/Punto de emisión/i);
     expect(input.tagName).toBe("INPUT");
@@ -54,7 +70,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
       { code: "P002", name: "Caja Secundaria", business_name: "Sucursal Centro", is_default: false },
     ]);
     const onSaved = vi.fn();
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={onSaved} />);
+    renderSettings({ onSaved });
 
     const select = await screen.findByRole("combobox", { name: /Punto de emisión/i });
     expect(screen.getByRole("option", { name: "P001 · Caja Principal — Sucursal Centro" })).toBeInTheDocument();
@@ -69,7 +85,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
 
   it("falls back to manual input when loading emission points fails", async () => {
     apiMock.fetchTenantEmissionPoints.mockRejectedValue(new Error("Network error"));
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
+    renderSettings();
 
     const input = await screen.findByLabelText(/Punto de emisión/i);
     await waitFor(() => expect(input.tagName).toBe("INPUT"));
@@ -80,14 +96,10 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
     apiMock.fetchTenantEmissionPoints.mockResolvedValue([]);
     setEmissionPoint("tenant_test", "P001");
     const onSaved = vi.fn();
-    render(
-      <DeviceSettingsDialog
-        open
-        onClose={vi.fn()}
-        currentShift={{ id: "s1", status: "OPEN", opening_cash: 0 } as any}
-        onSaved={onSaved}
-      />,
-    );
+    renderSettings({
+      currentShift: { id: "s1", status: "OPEN", opening_cash: 0 } as CashShift,
+      onSaved,
+    });
 
     await screen.findByLabelText(/Punto de emisión/i);
     expect(screen.getByRole("button", { name: /Guardar/i })).toBeDisabled();
@@ -98,7 +110,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
   it("rejects invalid manual format", async () => {
     apiMock.fetchTenantEmissionPoints.mockResolvedValue([]);
     const onSaved = vi.fn();
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={onSaved} />);
+    renderSettings({ onSaved });
 
     const input = await screen.findByLabelText(/Punto de emisión/i);
     fireEvent.change(input, { target: { value: "M-1" } });
@@ -114,7 +126,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
       emission_point: "P001",
       mode: "SEQUENTIAL",
     });
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
+    renderSettings();
 
     const modeSelect = await screen.findByLabelText(/Modalidad de caja/i);
     await waitFor(() => expect(modeSelect).not.toBeDisabled());
@@ -135,7 +147,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
   it("shows shift mode read-only to CASHIER (SPEC-WRTL26)", async () => {
     authState.roles = ["CASHIER"];
     apiMock.fetchTenantEmissionPoints.mockResolvedValue([]);
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
+    renderSettings();
 
     const modeSelect = await screen.findByLabelText(/Modalidad de caja/i);
     expect(modeSelect).toBeDisabled();
@@ -151,7 +163,7 @@ describe("DeviceSettingsDialog (SPEC-WRTL15)", () => {
         type: "https://wearemobi.com/errors/sequential-shift-settings-conflict",
       }),
     );
-    render(<DeviceSettingsDialog open onClose={vi.fn()} currentShift={null} onSaved={vi.fn()} />);
+    renderSettings();
 
     const modeSelect = await screen.findByLabelText(/Modalidad de caja/i);
     await waitFor(() => expect(modeSelect).not.toBeDisabled());

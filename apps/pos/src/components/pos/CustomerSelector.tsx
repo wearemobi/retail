@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
-import { Button, Input } from "@retail/common";
+import { Button, Input } from "@wearemobi/ui";
+import { useDebouncedValue } from "@wearemobi/satellite";
 import { fetchCustomers, type Customer } from "../../lib/api";
-import { useDebouncedValue } from "../../lib/useDebouncedValue";
 
 const MIN_SEARCH_LENGTH = 2;
 

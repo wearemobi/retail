@@ -36,7 +36,7 @@ describe("PosHeader (SPEC-WRTL1)", () => {
     const cartMetric = screen.getByText("Carrito:").parentElement;
     expect(cartMetric).toHaveTextContent("Carrito:2");
     expect(screen.getByText("Cajero Uno")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cambiar a tema claro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modo claro" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Salir/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Buscar por SKU" })).not.toBeInTheDocument();
   });

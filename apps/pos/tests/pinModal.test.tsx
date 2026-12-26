@@ -5,8 +5,8 @@ import {
   PIN_MAX_LENGTH,
   PIN_MIN_LENGTH,
   isValidPinLength,
-} from "@retail/common";
-import type { Cashier, PinLoginResponse } from "@retail/common";
+} from "@wearemobi/satellite";
+import type { Cashier, PinLoginResponse } from "@wearemobi/satellite";
 
 const cashier = {
   id: "op-1",

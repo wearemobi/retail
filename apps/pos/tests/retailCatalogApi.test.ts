@@ -9,15 +9,10 @@ import { getCachedCatalog } from "../src/lib/offlineStore";
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock("@retail/common", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@retail/common")>();
-  return {
-    ...actual,
-    createApiClient: () => ({ GET: apiMock.get, POST: vi.fn() }),
-    parseApiError: (_error: unknown, fallback: string) => fallback,
-    resolveTenantId: () => "tenant_test",
-  };
-});
+vi.mock("@wearemobi/api", () => ({
+  createMobiApiClient: () => ({ GET: apiMock.get, POST: vi.fn(), use: vi.fn() }),
+  parseApiError: (_error: unknown, fallback: string) => fallback,
+}));
 
 vi.mock("../src/store/auth", () => ({
   storedBusinessId: () => "",
@@ -45,6 +40,7 @@ const retailProduct = {
 describe("Comanda Retail catálogo y barras (SPEC-W174)", () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem("ware-pos.tenant", "tenant_test");
     apiMock.get.mockReset();
     Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
   });

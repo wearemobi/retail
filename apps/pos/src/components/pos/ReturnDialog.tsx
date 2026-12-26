@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, AlertDescription, AlertTitle, Badge, Button, QuantityStepper } from "@retail/common";
+import { Alert, AlertDescription, AlertTitle, Badge, Button, QuantityStepper } from "@wearemobi/ui";
 import { AlertTriangle, CheckCircle2, RotateCcw, Search, X } from "lucide-react";
 import {
   formatScaledMoney,
@@ -21,10 +21,11 @@ import {
   type SaleLookupResponse,
 } from "../../lib/api";
 import { useAuthStore } from "../../store/auth";
-import ThermalReceiptPrint, {
+import {
+  ThermalReceiptPrint,
   formatReceiptIssuedAt,
   type ThermalPaperWidth,
-} from "./ThermalReceiptPrint";
+} from "@wearemobi/pay/print";
 
 type Step = "lookup" | "configure" | "receipt";
 

@@ -9,15 +9,10 @@ const apiMock = vi.hoisted(() => ({
   post: vi.fn(),
 }));
 
-vi.mock("@retail/common", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@retail/common")>();
-  return {
-    ...actual,
-    createApiClient: () => ({ GET: apiMock.get, POST: apiMock.post }),
-    parseApiError: (_err: unknown, fallback: string) => fallback,
-    resolveTenantId: () => "tenant_test",
-  };
-});
+vi.mock("@wearemobi/api", () => ({
+  createMobiApiClient: () => ({ GET: apiMock.get, POST: apiMock.post, use: vi.fn() }),
+  parseApiError: (_err: unknown, fallback: string) => fallback,
+}));
 
 vi.mock("../../store/auth", () => ({
   storedBusinessId: () => "",
@@ -29,6 +24,7 @@ vi.mock("../../store/auth", () => ({
 describe("SPEC-WRTL5 offline contingency", () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem("ware-pos.tenant", "tenant_test");
     apiMock.get.mockReset();
     apiMock.post.mockReset();
     Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });

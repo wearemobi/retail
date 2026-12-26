@@ -1,13 +1,39 @@
+import { createMobiApiClient, parseApiError, type paths } from "@wearemobi/api";
+import type { Cashier, PinLoginResponse } from "@wearemobi/satellite";
 import {
-  createApiClient,
-  fetchCashiers as commonFetchCashiers,
-  loginWithPin as commonLoginWithPin,
-  parseApiError,
-  resolveTenantId as commonResolveTenantId,
-  type Cashier,
-  type PinLoginResponse,
-  type paths,
-} from "@retail/common";
+  getEmissionPoint as getStoredEmissionPoint,
+  setEmissionPoint as setStoredEmissionPoint,
+  syncUrlEmissionPoint,
+} from "@wearemobi/satellite";
+import type {
+  CashShift,
+  CashShiftMovement,
+  CashShiftReport,
+  CashShiftSettings,
+  CloseShiftInput,
+  HandoffShiftInput,
+  HandoffShiftResult,
+  OpenShiftInput,
+  RecordShiftMovementInput,
+  ShiftApiAdapter,
+  ShiftMode,
+  TenantEmissionPointOption,
+} from "@wearemobi/pay/shift";
+
+export type {
+  CashShift,
+  CashShiftMovement,
+  CashShiftReport,
+  CashShiftSettings,
+  HandoffShiftInput,
+  HandoffShiftResult,
+  ShiftMode,
+  ShiftMovementSummary,
+  ShiftMovementType,
+  ShiftStatus,
+  TenantEmissionPointOption,
+} from "@wearemobi/pay/shift";
+
 import { storedBusinessId, useAuthStore } from "../store/auth";
 import {
   cacheCatalog,
@@ -20,24 +46,77 @@ import {
   removeOfflineSale,
   type OfflineSaleRecord,
 } from "./offlineStore";
-
-import { getEmissionPoint as getStoredEmissionPoint, syncUrlEmissionPoint } from "./emissionPoint";
 import { fromScaled, toScaled } from "./quantity";
+import { resolveTenantId } from "./tenant";
 
-export const TENANT_STORAGE_KEY = "ware-pos.tenant";
+export { TENANT_STORAGE_KEY, resolveTenantId } from "./tenant";
 export const WAREHOUSE_ID = "WH-MAIN";
 
 export function getCurrentEmissionPoint(): string {
   return getStoredEmissionPoint(resolveTenantId());
 }
 
-export function resolveTenantId(): string {
-  return commonResolveTenantId(TENANT_STORAGE_KEY);
-}
-
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   (import.meta.env.MODE === "development" ? "" : "https://api.mobiware.app");
+
+const LOGIN_PIN_PATH = "/v1/auth/login-pin";
+
+/** True when the request targets the PIN login endpoint itself. */
+function isPinLoginRequest(url: string): boolean {
+  try {
+    return new URL(url).pathname === LOGIN_PIN_PATH;
+  } catch {
+    return url.split("?")[0].endsWith(LOGIN_PIN_PATH);
+  }
+}
+
+export function createApiClient(options: {
+  resolveTenantId: () => string;
+  getToken: () => string | null;
+  onUnauthorized?: () => void;
+  baseUrl?: string;
+}) {
+  const envBaseUrl = (
+    import.meta as unknown as { env?: { VITE_API_BASE_URL?: string } }
+  ).env?.VITE_API_BASE_URL;
+
+  const baseUrl = options.baseUrl ?? envBaseUrl ?? "https://api.mobiware.app";
+
+  const client = createMobiApiClient({
+    baseUrl,
+    getToken: options.getToken,
+    getTenantId: options.resolveTenantId,
+  });
+
+  let lastRejectedToken: string | null = null;
+
+  client.use({
+    onResponse({ request, response }) {
+      if (response.status !== 401) {
+        return response;
+      }
+      // A rejected PIN must surface as "PIN incorrecto", not as a session
+      // expiry: the login screen intentionally holds no token.
+      if (isPinLoginRequest(request.url)) {
+        return response;
+      }
+      const token = options.getToken();
+      if (!token || token === lastRejectedToken) {
+        return response;
+      }
+      // Several requests may be in flight when the session dies; notify once
+      // per token so polling cannot trigger repeated logout cascades.
+      lastRejectedToken = token;
+      options.onUnauthorized?.();
+      return response;
+    },
+  });
+
+  return client;
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
 
 export const VAULT_BASE_URL = (
   (import.meta.env.VITE_VAULT_BASE_URL as string | undefined) ??
@@ -112,13 +191,23 @@ export type Customer = NonNullable<
 export type CustomersResponse =
   paths["/v1/customers"]["get"]["responses"]["200"]["content"]["application/json"];
 
-export type CheckoutRequest = Omit<
-  paths["/v1/pos/checkout"]["post"]["requestBody"]["content"]["application/json"],
-  "business_id" | "warehouse_id"
-> & {
+export interface CheckoutRequest {
   business_id?: string;
   warehouse_id?: string;
-};
+  emission_point: string;
+  payment_method: string;
+  document_type: string;
+  currency?: string;
+  customer_id?: string;
+  items: Array<{
+    sku: string;
+    description?: string;
+    quantity: number;
+    unit_price: number;
+    discount_amount?: number;
+  }>;
+  occurred_at?: string;
+}
 
 export type CheckoutResponse =
   paths["/v1/pos/checkout"]["post"]["responses"]["200"]["content"]["application/json"];
@@ -135,8 +224,25 @@ export type OrderDetailResponse = OrderDetailPayload;
 
 export type OrderItem = NonNullable<OrderDetailPayload["items"]>[number];
 
-export type OrderCheckoutRequest =
-  paths["/v1/orders/{id}/checkout"]["post"]["requestBody"]["content"]["application/json"];
+export interface OrderCheckoutRequest {
+  document_type: "01" | "03";
+  emission_point?: string;
+  payments?: Array<{
+    payment_method: "CASH" | "CREDIT_CARD" | "DEBIT_CARD" | "TRANSFER";
+    amount: string | number;
+    reference?: string;
+  }>;
+  customer?: {
+    customer_id?: string;
+    name?: string;
+    tax_id?: string;
+    document_type?: string;
+    [key: string]: unknown;
+  };
+  tip_amount?: string | number;
+  notes?: string;
+  occurred_at?: string;
+}
 
 export type OrderCheckoutResponse =
   paths["/v1/orders/{id}/checkout"]["post"]["responses"]["200"]["content"]["application/json"];
@@ -152,93 +258,6 @@ export interface Business {
 }
 
 // --- SPEC-W135 / WRTL4: Cash Shifts ---
-export type ShiftStatus = "OPEN" | "CLOSED";
-export type ShiftMode = "PARALLEL" | "SEQUENTIAL";
-export type ShiftMovementType =
-  | "CASH_IN"
-  | "CASH_OUT"
-  | "SALE_CASH"
-  | "SALE_CARD"
-  | "SALE_TRANSFER"
-  | "LATE_SALE";
-
-export interface CashShift {
-  id: string;
-  tenant_id?: string;
-  business_id?: string;
-  emission_point?: string;
-  operator_id?: string;
-  operator_name?: string;
-  status: ShiftStatus;
-  opening_cash: number;
-  cash_sales?: number;
-  card_sales?: number;
-  transfer_sales?: number;
-  total_sales?: number;
-  cash_in?: number;
-  cash_out?: number;
-  expected_cash?: number;
-  counted_cash?: number | null;
-  difference_cash?: number | null;
-  difference_reason?: string | null;
-  z_folio?: number | null;
-  notes?: string;
-  opened_at?: string;
-  closed_at?: string | null;
-  updated_at?: string;
-  handover_from_shift_id?: string | null;
-  handover_by_user_id?: string | null;
-}
-
-export interface CashShiftSettings {
-  tenant_id?: string;
-  emission_point?: string;
-  mode: ShiftMode;
-  updated_by?: string;
-  created_at?: string;
-  updated_at?: string;
-}
-
-export interface HandoffShiftInput {
-  counted_cash: number;
-  difference_reason?: string;
-  incoming_operator_id: string;
-  notes?: string;
-}
-
-export interface HandoffShiftResult {
-  outgoing_shift: CashShift;
-  incoming_shift: CashShift;
-  report: CashShiftReport;
-}
-
-export interface CashShiftMovement {
-  id?: string;
-  shift_id?: string;
-  tenant_id?: string;
-  movement_type: ShiftMovementType;
-  amount: number;
-  reason?: string;
-  reference?: string;
-  operator_id?: string;
-  created_at?: string;
-}
-
-export interface ShiftMovementSummary {
-  movement_type: string;
-  count: number;
-  amount: number; // 10^-4
-}
-
-export interface CashShiftReport {
-  shift: CashShift;
-  movements?: CashShiftMovement[];
-  movement_count?: number;
-  generated_at?: string;
-  breakdown?: ShiftMovementSummary[];
-  sale_count?: number;
-}
-
 export interface CalculateCartItemInput {
   sku: string;
   description?: string;
@@ -403,12 +422,32 @@ export function _resetTenantCountryCodeCache(): void {
 
 export const RETAIL_APP_ID = "ware-retail";
 
-export async function fetchCashiers(): Promise<Cashier[]> {
-  return commonFetchCashiers(api, resolveTenantId());
+export async function fetchCashiers(): Promise<Array<Cashier & { id: string }>> {
+  const { data, error } = await api.GET("/v1/auth/cashiers", {
+    params: { header: { "X-Tenant-Id": resolveTenantId() } },
+  });
+  if (error || !data) {
+    throw new Error("No fue posible cargar los operadores de este tenant.");
+  }
+  return (data.cashiers ?? []).map((cashier) => ({
+    ...cashier,
+    id: cashier.id ?? "",
+  }));
 }
 
 export async function loginWithPin(username: string, pin: string): Promise<PinLoginResponse> {
-  return commonLoginWithPin(api, resolveTenantId(), username, pin);
+  const { data, error, response } = await api.POST("/v1/auth/login-pin", {
+    params: { header: { "X-Tenant-Id": resolveTenantId() } },
+    body: { username, pin },
+  });
+  if (error || !data) {
+    const detail =
+      response.status === 401
+        ? "PIN incorrecto para este operador."
+        : "No fue posible iniciar sesión.";
+    throw new Error(detail);
+  }
+  return data;
 }
 
 type LooseGetClient = {
@@ -759,7 +798,7 @@ export async function submitOrderCheckout(
       },
       path: { id: orderId },
     },
-    body: payload,
+    body: payload as any,
   });
   if (error || !data) {
     throw new Error(parseApiError(error, "No se pudo liquidar la orden."));
@@ -867,26 +906,13 @@ export async function fetchCurrentShift(
   }
 }
 
-export async function openShift(input: {
-  business_id?: string;
-  emission_point?: string;
-  operator_id: string;
-  operator_name: string;
-  opening_cash: number;
-  notes?: string;
-}): Promise<CashShift> {
+export async function openShift(input: OpenShiftInput): Promise<CashShift> {
   return shiftFetch<CashShift>("/v1/shifts/open", { method: "POST", body: JSON.stringify(input) }, "No se pudo abrir el turno.");
 }
 
 export async function recordShiftMovement(
   shiftId: string,
-  input: {
-    movement_type: "CASH_IN" | "CASH_OUT";
-    amount: number;
-    reason: string;
-    reference?: string;
-    operator_id?: string;
-  },
+  input: RecordShiftMovementInput,
 ): Promise<{ shift: CashShift; movement: CashShiftMovement }> {
   return shiftFetch<{ shift: CashShift; movement: CashShiftMovement }>(
     `/v1/shifts/${shiftId}/movements`,
@@ -901,7 +927,7 @@ export async function fetchShiftReport(shiftId: string): Promise<CashShiftReport
 
 export async function closeShift(
   shiftId: string,
-  input: { counted_cash: number; difference_reason?: string; notes?: string },
+  input: CloseShiftInput,
 ): Promise<{ shift: CashShift; report: CashShiftReport }> {
   return shiftFetch<{ shift: CashShift; report: CashShiftReport }>(
     `/v1/shifts/${shiftId}/close`,
@@ -923,13 +949,6 @@ export async function fetchBusinesses(): Promise<Business[]> {
   if (Array.isArray(data)) return data as Business[];
   if (Array.isArray(data?.items)) return data.items as Business[];
   return [];
-}
-
-export interface TenantEmissionPointOption {
-  code: string;
-  name: string;
-  business_name: string;
-  is_default: boolean;
 }
 
 /** GET /v1/orders/businesses + /v1/orders/businesses/{id}/emission-points (SPEC-WRTL15). */
@@ -1215,6 +1234,41 @@ export async function submitPosReturn(
   );
   return normalizeReturnRecord(raw);
 }
+
+/**
+ * Thin transport adapter consumed by the pure shift/print components from
+ * `@wearemobi/pay/shift`. The package performs zero HTTP; POS owns the calls.
+ */
+export const shiftApi: ShiftApiAdapter = {
+  getShiftSettings,
+  upsertShiftSettings,
+  fetchCurrentShift,
+  getCurrentShiftByPoint,
+  fetchShiftReport,
+  openShift,
+  async recordShiftMovement(shiftId, input) {
+    try {
+      return await recordShiftMovement(shiftId, input);
+    } catch (error) {
+      const { type } = (error ?? {}) as { type?: string };
+      if (type?.endsWith("/reference-required")) {
+        throw new Error("Agrega el comprobante o referencia para registrar una salida de caja.");
+      }
+      throw error;
+    }
+  },
+  closeShift,
+  fetchCashiers,
+  handoffShift,
+  async fetchTenantFiscalProfile() {
+    const profile = await fetchTenantFiscalProfile();
+    return profile ? { tradeName: profile.tradeName, legalName: profile.legalName } : null;
+  },
+  fetchTenantEmissionPoints,
+  getEmissionPoint: getCurrentEmissionPoint,
+  setEmissionPoint: (emissionPoint) =>
+    setStoredEmissionPoint(resolveTenantId(), emissionPoint),
+};
 
 // SPEC-WRTL10: capture ?ep= from the satellite QR before the first render.
 try {

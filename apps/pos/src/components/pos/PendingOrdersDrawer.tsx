@@ -9,7 +9,7 @@ import {
   ShoppingBag,
   X,
 } from "lucide-react";
-import { Badge, Button, Input, cn, type BadgeProps } from "@retail/common";
+import { Badge, Button, Input, cn, type BadgeProps } from "@wearemobi/ui";
 import { fetchOrderDetail, type Order, type OrderItem } from "../../lib/api";
 import {
   formatScaledMoney,

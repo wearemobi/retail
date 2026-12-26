@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { SatelliteHeader } from "@wearemobi/satellite";
 import {
-  applySatelliteTheme,
-  resolveSatelliteTheme,
-  SatelliteHeader,
-} from "@retail/common";
+  applyTheme as applySatelliteTheme,
+  resolveTheme as resolveSatelliteTheme,
+} from "@wearemobi/ui";
 
 describe("satellite theme (SPEC-WRTL1)", () => {
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe("satellite theme (SPEC-WRTL1)", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
-  it("renders the Sun/Moon toggle and Salir in SatelliteHeader", () => {
+  it("renders the theme toggle and Salir in SatelliteHeader", () => {
     const onToggleTheme = vi.fn();
     const onLogout = vi.fn();
     render(
@@ -45,7 +45,7 @@ describe("satellite theme (SPEC-WRTL1)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar a tema claro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Modo claro" }));
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Salir/ }));

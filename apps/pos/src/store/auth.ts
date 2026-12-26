@@ -1,5 +1,5 @@
-import { createAuthStore, resolveTenantId as commonResolveTenantId, type OperatorSession } from "@retail/common";
-import { syncUrlEmissionPoint } from "../lib/emissionPoint";
+import { createAuthStore, syncUrlEmissionPoint, type OperatorSession } from "@wearemobi/satellite";
+import { resolveTenantId } from "../lib/tenant";
 
 export type { OperatorSession };
 
@@ -63,7 +63,7 @@ export function storedBusinessId(tenantId: string): string {
 // as the tenant is resolved, so getCurrentEmissionPoint() reflects the QR point
 // before PosHeader / ShiftDrawerDialog / CheckoutDialog mount.
 try {
-  syncUrlEmissionPoint(commonResolveTenantId("ware-pos.tenant"));
+  syncUrlEmissionPoint(resolveTenantId());
 } catch {
   // restricted environment: fall back to stored/default emission point
 }

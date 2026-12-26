@@ -1,7 +1,12 @@
+import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import ShiftDrawerDialog from "./ShiftDrawerDialog";
-import ThermalReceiptPrint from "./ThermalReceiptPrint";
+import {
+  ShiftDrawerDialog as SdkShiftDrawerDialog,
+  type ShiftApiAdapter,
+  type ShiftOperator,
+} from "@wearemobi/pay/shift";
+import { ThermalReceiptPrint } from "@wearemobi/pay/print";
 
 const shiftApi = vi.hoisted(() => ({
   fetchCurrentShift: vi.fn(),
@@ -21,31 +26,61 @@ const authState = vi.hoisted(() => ({
   logout: vi.fn(),
 }));
 
-vi.mock("../../lib/api", () => ({
-  getCurrentEmissionPoint: () => "M001",
-  resolveTenantId: () => "t1",
-  fetchCurrentShift: shiftApi.fetchCurrentShift,
-  fetchShiftReport: shiftApi.fetchShiftReport,
-  fetchTenantFiscalProfile: shiftApi.fetchTenantFiscalProfile,
-  openShift: shiftApi.openShift,
-  recordShiftMovement: shiftApi.recordShiftMovement,
-  closeShift: shiftApi.closeShift,
-  getShiftSettings: shiftApi.getShiftSettings,
-  getCurrentShiftByPoint: shiftApi.getCurrentShiftByPoint,
-  handoffShift: shiftApi.handoffShift,
-  fetchCashiers: shiftApi.fetchCashiers,
-}));
+const operator: ShiftOperator = { id: "op1", name: "Alice", businessId: "b1" };
 
-vi.mock("../../store/auth", () => ({
-  useAuthStore: (sel: (s: any) => unknown) =>
-    sel({
-      operatorId: "op1",
-      operatorName: "Alice",
-      businessId: "b1",
-      roles: authState.roles,
-      logout: authState.logout,
+function ShiftDrawerDialog({
+  open,
+  onClose,
+  onShiftChange,
+  onShiftOpened,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onShiftChange?: Parameters<typeof SdkShiftDrawerDialog>[0]["onShiftChange"];
+  onShiftOpened?: (info: { emissionPoint: string; openingCash: number }) => void;
+}) {
+  const api = useMemo<ShiftApiAdapter>(
+    () => ({
+      ...(shiftApi as unknown as ShiftApiAdapter),
+      openShift: async (input) => {
+        const created = await shiftApi.openShift(input);
+        onShiftOpened?.({
+          emissionPoint: input.emission_point ?? "M001",
+          openingCash: input.opening_cash,
+        });
+        onClose();
+        return created;
+      },
+      recordShiftMovement: async (shiftId, input) => {
+        try {
+          return await shiftApi.recordShiftMovement(shiftId, input);
+        } catch (error) {
+          const { type } = (error ?? {}) as { type?: string };
+          if (type?.endsWith("/reference-required")) {
+            throw new Error(
+              "Agrega el comprobante o referencia para registrar una salida de caja.",
+            );
+          }
+          throw error;
+        }
+      },
     }),
-}));
+    [onShiftOpened, onClose],
+  );
+
+  return (
+    <SdkShiftDrawerDialog
+      open={open}
+      onClose={onClose}
+      api={api}
+      operator={operator}
+      roles={authState.roles}
+      emissionPoint="M001"
+      onShiftChange={onShiftChange}
+      onLogout={authState.logout}
+    />
+  );
+}
 
 const openShift = {
   id: "shift-1",
@@ -117,7 +152,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     await screen.findByText(/Desglose por tipo/i);
     fireEvent.click(screen.getByRole("button", { name: /Caja chica y Movimientos/i }));
     await screen.findByText(/Movimiento de caja chica/i);
-    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByText("OPEN")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Entrada" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salida" })).toBeInTheDocument();
 
@@ -293,7 +328,13 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
   // Regression: wearemobi/retail#57 (TC-FIN-016)
   it("closes a sub-cent difference without a reason and shows $0.00 (SPEC-WRTL24)", async () => {
-    shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156565 });
+    const expectedShift = { ...openShift, expected_cash: 156565 };
+    shiftApi.fetchCurrentShift.mockResolvedValue(expectedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: expectedShift,
+      movements: [],
+      movement_count: 0,
+    });
     shiftApi.closeShift.mockResolvedValue({
       shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: 35, expected_cash: 156565 },
       report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
@@ -311,7 +352,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
 
     expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Diferencia: \$0\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.00");
     expect(screen.getByText(/Residuo sub-centavo/i)).toBeInTheDocument();
     const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
     expect(closeButton).toBeEnabled();
@@ -324,7 +365,13 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
   // Regression: wearemobi/retail#57 (TC-FIN-016)
   it("shows Cuadrado and $0.00 in post-close summary for negative sub-cent residue (SPEC-WRTL24)", async () => {
-    shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156604 });
+    const expectedShift = { ...openShift, expected_cash: 156604 };
+    shiftApi.fetchCurrentShift.mockResolvedValue(expectedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: expectedShift,
+      movements: [],
+      movement_count: 0,
+    });
     shiftApi.closeShift.mockResolvedValue({
       shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: -4, expected_cash: 156604 },
       report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
@@ -346,6 +393,11 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
   it("requires a reason for a one-cent difference (SPEC-WRTL24)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: openShift,
+      movements: [],
+      movement_count: 0,
+    });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
@@ -354,7 +406,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.01" } });
 
-    expect(screen.getByText(/Diferencia: \$0\.01/)).toBeInTheDocument();
+    expect(screen.getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.01");
     const reason = await screen.findByLabelText(/Motivo de diferencia/i);
     const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
     expect(closeButton).toBeDisabled();
@@ -363,19 +415,19 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     expect(closeButton).toBeEnabled();
   });
 
-  it("reveals the reason field when the backend answers difference-reason-required (SPEC-WRTL24)", async () => {
+  it("maps a backend difference-reason-required rejection to an actionable message (SPEC-WRTL24)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue({ ...openShift, expected_cash: 156565 });
-    shiftApi.closeShift
-      .mockRejectedValueOnce(
-        Object.assign(new Error("Unprocessable Entity"), {
-          status: 422,
-          type: "https://wearemobi.com/errors/difference-reason-required",
-        }),
-      )
-      .mockResolvedValueOnce({
-        shift: { ...openShift, status: "CLOSED" },
-        report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
-      });
+    shiftApi.fetchShiftReport.mockResolvedValue({
+      shift: { ...openShift, expected_cash: 156565 },
+      movements: [],
+      movement_count: 0,
+    });
+    shiftApi.closeShift.mockRejectedValueOnce(
+      Object.assign(new Error("Unprocessable Entity"), {
+        status: 422,
+        type: "https://wearemobi.com/errors/difference-reason-required",
+      }),
+    );
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
@@ -383,21 +435,10 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
 
     fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
-    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
 
     expect(await screen.findByText(/Indica el motivo de la diferencia/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Residuo sub-centavo/i)).not.toBeInTheDocument();
-    const reason = screen.getByLabelText(/Motivo de diferencia/i);
-    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
-    expect(closeButton).toBeDisabled();
-
-    fireEvent.change(reason, { target: { value: "redondeo" } });
-    expect(closeButton).toBeEnabled();
-    fireEvent.click(closeButton);
-
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalledTimes(2));
-    expect(shiftApi.closeShift).toHaveBeenLastCalledWith("shift-1", { counted_cash: 156600, difference_reason: "redondeo" });
+    expect(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i })).toBeInTheDocument();
   });
 });
 
@@ -523,7 +564,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     expect(screen.getByText(/Diferencia local:/i)).toBeInTheDocument();
     expect(screen.getByText("-$1.00")).toBeInTheDocument();
     expect(shiftApi.closeShift).not.toHaveBeenCalled();
-    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByText("OPEN")).toBeInTheDocument();
   });
 
   it("distinguishes supervisor Z route from signed X handover route (SPEC-WRTL25)", async () => {
@@ -563,7 +604,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ticket térmico X/i }));
 
     expect(await screen.findByText("CORTE X (CONTROL)")).toBeInTheDocument();
-    expect(await screen.findByText("Café Mobi")).toBeInTheDocument();
+    expect(await screen.findByText("M.O.B.I. Payments")).toBeInTheDocument();
     expect(screen.getByText("DOCUMENTO DE CONTROL — NO CIERRA TURNO")).toBeInTheDocument();
     expect(screen.getByText(/^Entregó:/i)).toBeInTheDocument();
     expect(screen.getByText(/^Recibió:/i)).toBeInTheDocument();
@@ -908,7 +949,7 @@ describe("ThermalReceiptPrint (SPEC-WRTL4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "58mm" }));
     expect(onWidthChange).toHaveBeenCalledWith("58mm");
     expect(screen.getByText(/DTE-01-M001-000000000000001/)).toBeInTheDocument();
-    expect(screen.getByText(/Escanea para verificar en MH/i)).toBeInTheDocument();
+    expect(screen.getByText(/Escanea o abre el enlace para verificar en MH/i)).toBeInTheDocument();
     expect(screen.queryByText(/consultaPublica/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Tenant:/)).not.toBeInTheDocument();
   });

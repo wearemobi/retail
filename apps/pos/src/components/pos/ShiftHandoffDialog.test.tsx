@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import ShiftHandoffDialog from "./ShiftHandoffDialog";
+import { ShiftHandoffDialog, type ShiftApiAdapter } from "@wearemobi/pay/shift";
 import type { CashShift, HandoffShiftResult } from "../../lib/api";
 
 const apiMock = vi.hoisted(() => ({
@@ -8,10 +8,10 @@ const apiMock = vi.hoisted(() => ({
   handoffShift: vi.fn(),
 }));
 
-vi.mock("../../lib/api", () => ({
+const api = {
   fetchCashiers: apiMock.fetchCashiers,
   handoffShift: apiMock.handoffShift,
-}));
+} as unknown as ShiftApiAdapter;
 
 const activeShift: CashShift = {
   id: "shift-1",
@@ -64,7 +64,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
 
   it("lists active operators excluding the outgoing operator with no free-text fallback", async () => {
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
     );
 
     const select = await screen.findByLabelText(/Operador entrante/i);
@@ -77,7 +77,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
 
   it("requires counted cash, computes the difference live and requires a reason for a cent difference", async () => {
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
     );
 
     const submit = screen.getByRole("button", { name: /Confirmar cambio de turno/i });
@@ -111,6 +111,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
     render(
       <ShiftHandoffDialog
         open
+        api={api}
         shift={{ ...activeShift, expected_cash: 156604 }}
         onClose={vi.fn()}
         onCompleted={vi.fn()}
@@ -134,7 +135,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
     apiMock.handoffShift.mockResolvedValue(handoffResult);
     const onCompleted = vi.fn();
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={onCompleted} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={onCompleted} />,
     );
 
     await screen.findByRole("option", { name: "Bob (bob)" });
@@ -170,7 +171,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
       }),
     );
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
     );
 
     await screen.findByRole("option", { name: "Bob (bob)" });
@@ -199,7 +200,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
         }),
       );
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
     );
 
     await screen.findByRole("option", { name: "Bob (bob)" });
@@ -223,7 +224,7 @@ describe("ShiftHandoffDialog (SPEC-WRTL26)", () => {
   it("disables submission when active operators cannot be loaded", async () => {
     apiMock.fetchCashiers.mockRejectedValue(new Error("Network error"));
     render(
-      <ShiftHandoffDialog open shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
+      <ShiftHandoffDialog open api={api} shift={activeShift} onClose={vi.fn()} onCompleted={vi.fn()} />,
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
