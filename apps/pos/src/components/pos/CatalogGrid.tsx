@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Package, Plus, Refrigerator, Snowflake, Star } from "lucide-react";
-import { Badge, Button, Card, CardFooter, CardHeader } from "@retail/common";
+import { Badge, Button, Card, CardFooter, CardHeader } from "@wearemobi/ui";
 import { fetchVaultDownloadUrl, productUnitPrice, type Product } from "../../lib/api";
 import {
   formatScaledMoney,

@@ -1,12 +1,6 @@
 import { CloudOff, RotateCcw, Search, ShoppingBag, Store, Wallet, Wifi } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Input,
-  SatelliteHeader,
-  cn,
-  type SatelliteTheme,
-} from "@retail/common";
+import { SatelliteHeader } from "@wearemobi/satellite";
+import { Badge, Button, Input, cn, type ThemeMode } from "@wearemobi/ui";
 import {
   getCurrentEmissionPoint,
   resolveTenantId,
@@ -50,7 +44,7 @@ interface PosHeaderProps {
   onColumnsChange: (columns: PosColumnCount) => void;
   fontScale: PosFontScale;
   onFontScaleChange: (scale: PosFontScale) => void;
-  theme?: SatelliteTheme;
+  theme?: ThemeMode;
   onToggleTheme?: () => void;
 }
 
@@ -109,6 +103,7 @@ export default function PosHeader({
         },
       ]}
       operatorName={operatorName}
+      online={isOnline}
       actions={
         <>
           <Button

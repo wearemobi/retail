@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Printer, X } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle, Button } from "@retail/common";
+import { Alert, AlertDescription, AlertTitle, Button } from "@wearemobi/ui";
 import { PaymentForm } from "@wearemobi/pay/ui";
 import type {
   CustomerOption,
@@ -39,11 +39,12 @@ import {
 import type { CartItem } from "../../store/cart.store";
 import { useAuthStore, storedBusinessId } from "../../store/auth";
 import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
-import ThermalReceiptPrint, {
+import {
+  ThermalReceiptPrint,
   formatMhStatus,
   formatReceiptIssuedAt,
   type ThermalPaperWidth,
-} from "./ThermalReceiptPrint";
+} from "@wearemobi/pay/print";
 
 type DocumentType = "01" | "03";
 
@@ -51,12 +52,14 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: "Efectivo",
   CARD: "Tarjeta",
   TRANSFER: "Transferencia",
+  CHECK: "Cheque",
 };
 
 const POS_PAYMENT_METHODS: Record<PaymentMethod, string> = {
   CASH: "01",
   CARD: "02",
   TRANSFER: "03",
+  CHECK: "04",
 };
 
 interface CheckoutSuccess {

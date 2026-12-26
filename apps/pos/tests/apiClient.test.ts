@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApiClient } from "@retail/common";
+import { createApiClient } from "../src/lib/api";
 
 function unauthorizedResponse() {
   return new Response(

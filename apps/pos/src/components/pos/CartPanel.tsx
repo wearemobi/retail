@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, Send, ShoppingCart, Trash2, X } from "lucide-react";
-import { Button, QuantityStepper } from "@retail/common";
+import { Button, QuantityStepper } from "@wearemobi/ui";
 import {
   formatScaledMoney,
   formatScaledQuantity,

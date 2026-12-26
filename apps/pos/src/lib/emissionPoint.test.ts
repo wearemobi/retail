@@ -6,7 +6,7 @@ import {
   readUrlEmissionPoint,
   setEmissionPoint,
   syncUrlEmissionPoint,
-} from "./emissionPoint";
+} from "@wearemobi/satellite";
 
 beforeEach(() => {
   localStorage.clear();

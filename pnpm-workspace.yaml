@@ -1,6 +1,5 @@
 packages:
   - "apps/*"
-  - "packages/*"
 
 allowBuilds:
   esbuild: true
@@ -8,3 +7,8 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - "@wearemobi/pay@0.1.0"
+  - "@wearemobi/pay@0.2.1"
+  - "@wearemobi/ui@0.1.0"
+  - "@wearemobi/satellite@0.1.0"
+  - "@wearemobi/api@0.1.0"
+  - "@wearemobi/money@0.1.0"

@@ -17,12 +17,21 @@ importers:
 
   apps/pos:
     dependencies:
-      '@retail/common':
-        specifier: workspace:*
-        version: link:../../packages/common
-      '@wearemobi/pay':
+      '@wearemobi/api':
         specifier: ^0.1.0
-        version: 0.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.1.0
+      '@wearemobi/money':
+        specifier: ^0.1.0
+        version: 0.1.0
+      '@wearemobi/pay':
+        specifier: ^0.2.1
+        version: 0.2.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wearemobi/satellite':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wearemobi/ui':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.75.0
         version: 1.75.0(@types/react@19.3.0)(react@19.3.1)
@@ -35,9 +44,6 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
-      react-qr-code:
-        specifier: ^2.2.0
-        version: 2.2.0(react@19.3.1)
       zustand:
         specifier: ^5.0.3
         version: 5.1.0(@types/react@19.3.0)(react@19.3.1)
@@ -84,43 +90,6 @@ importers:
       wrangler:
         specifier: ^4.160.1
         version: 4.165.0(@types/node@22.20.5)(vitest@5.1.1(@types/node@22.20.5)(jsdom@30.1.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)))
-
-  packages/common:
-    dependencies:
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
-      lucide-react:
-        specifier: ^1.75.0
-        version: 1.75.0(@types/react@19.3.0)(react@19.3.1)
-      openapi-fetch:
-        specifier: ^0.13.4
-        version: 0.13.8
-      react:
-        specifier: ^19.0.0
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.0.0
-        version: 19.3.1(react@19.3.1)
-      tailwind-merge:
-        specifier: ^3.7.0
-        version: 3.7.0
-      zustand:
-        specifier: ^5.0.3
-        version: 5.1.0(@types/react@19.3.0)(react@19.3.1)
-    devDependencies:
-      '@types/react':
-        specifier: ^19.0.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.0.0
-        version: 19.3.0(@types/react@19.3.0)
-      typescript:
-        specifier: ^5.7.3
-        version: 5.9.3
 
 packages:
 
@@ -930,8 +899,26 @@ packages:
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
 
-  '@wearemobi/pay@0.1.0':
-    resolution: {integrity: sha512-NBudm3gPq85AH8nxnImFWTDAxEzEbgeokuesQQgak1XWEoYBuYsds31fYdDDfxQiGNAdlkbhAEp8B6waYtMlHQ==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.1.0/502be683197bc90b9e7a9365cb2f7ac115800523}
+  '@wearemobi/api@0.1.0':
+    resolution: {integrity: sha512-oK1mF7eFMb3kS7kfuT3WUNFzIh2kO3pXc7Ug2U/VKMDv5gG9O171CL+SF4x5exBQ5CBwIuB6bwXc4NZU7Z1Neg==, tarball: https://npm.pkg.github.com/download/@wearemobi/api/0.1.0/d3ce2420650f37fc2323b955bf0ec6d8a31ce8af}
+
+  '@wearemobi/money@0.1.0':
+    resolution: {integrity: sha512-NsTjICFpdoOYZbfJGvMQLu/54Ve4StKQM8R2m2WdZ8Ab8zGdfbuZvvPT/VFiljZzhKAfy6YIEIbQMQyy74OWNw==, tarball: https://npm.pkg.github.com/download/@wearemobi/money/0.1.0/e9459f5f598f2e084225c9f6b096281172813022}
+
+  '@wearemobi/pay@0.2.1':
+    resolution: {integrity: sha512-0ObUtQaeY/1fmCcQmQEMgfj8SlQCYz03/PU1C8tN6wj/oNRg5H8rB5DPf7CKPi1hI5/Sgjm55D/GAlONbhEHbg==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.2.1/6c735a188443dc40fede5e8bfc06536bcb049e33}
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
+
+  '@wearemobi/satellite@0.1.0':
+    resolution: {integrity: sha512-BnJxshWmQPGREJg5Ws5jD7LH+9OJ5oKXSkBG78sa/kzzTdq5FqybzSk6ommh9KApLJC7EG+adaPxOsvBP8toag==, tarball: https://npm.pkg.github.com/download/@wearemobi/satellite/0.1.0/ab4736000459247785d06fe4464505e2de213381}
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
+
+  '@wearemobi/ui@0.1.0':
+    resolution: {integrity: sha512-T3T2XijXMk9MMX/S+R4cd0l7qyTcqGmkOwWkrDAn1D3zS0nJD7tR7V2/AOZglbornmA6OPhmODEp3agRaBQP1Q==, tarball: https://npm.pkg.github.com/download/@wearemobi/ui/0.1.0/8dcb6a6bf428bc152f2bd235e4f95b5f46e2235a}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1308,10 +1295,6 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  loose-envify@1.4.0:
-    resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
-    hasBin: true
-
   lru-cache@11.5.3:
     resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
     engines: {node: 20 || >=22}
@@ -1386,10 +1369,6 @@ packages:
       encoding:
         optional: true
 
-  object-assign@4.1.1:
-    resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
-    engines: {node: '>=0.10.0'}
-
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
@@ -1438,31 +1417,17 @@ packages:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
 
-  prop-types@15.8.1:
-    resolution: {integrity: sha512-oj87CgZICdulUohogVAR7AjlC0327U4el4L6eAvOqCeudMDVU0NThNaV+b9Df4dXgSP1gXMTnPdhfe/2qDH5cg==}
-
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
-
-  qrcode-generator@2.0.4:
-    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
     peerDependencies:
       react: ^19.3.1
 
-  react-is@16.13.1:
-    resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
-
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
-
-  react-qr-code@2.2.0:
-    resolution: {integrity: sha512-e5nS0UUN22K3Nf8KBRUzemfdJ6OmnN5w+kbnj1lvJaol9RyVRFeGl05bCkxSN2ZegbLxjjYjX1+mmAoX9+fAhw==}
-    peerDependencies:
-      react: '*'
 
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
@@ -2355,10 +2320,46 @@ snapshots:
 
   '@vitest/spy@5.1.1': {}
 
-  '@wearemobi/pay@0.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/api@0.1.0':
     dependencies:
+      openapi-fetch: 0.13.8
+
+  '@wearemobi/money@0.1.0': {}
+
+  '@wearemobi/pay@0.2.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@wearemobi/money': 0.1.0
+      '@wearemobi/ui': 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
+
+  '@wearemobi/satellite@0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@wearemobi/api': 0.1.0
+      '@wearemobi/money': 0.1.0
+      '@wearemobi/ui': 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      zustand: 5.1.0(@types/react@19.3.0)(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - immer
+      - use-sync-external-store
+
+  '@wearemobi/ui@0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      class-variance-authority: 0.7.1
+      clsx: 2.1.1
+      lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      tailwind-merge: 3.7.0
+    transitivePeerDependencies:
+      - '@types/react'
 
   abort-controller@3.0.0:
     dependencies:
@@ -2711,10 +2712,6 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  loose-envify@1.4.0:
-    dependencies:
-      js-tokens: 4.0.0
-
   lru-cache@11.5.3: {}
 
   lucide-react@1.75.0(@types/react@19.3.0)(react@19.3.1):
@@ -2768,8 +2765,6 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  object-assign@4.1.1: {}
-
   obug@3.0.0: {}
 
   openapi-fetch@0.13.8:
@@ -2820,30 +2815,14 @@ snapshots:
       ansi-styles: 5.2.0
       react-is: 17.0.2
 
-  prop-types@15.8.1:
-    dependencies:
-      loose-envify: 1.4.0
-      object-assign: 4.1.1
-      react-is: 16.13.1
-
   punycode@2.3.1: {}
-
-  qrcode-generator@2.0.4: {}
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-is@16.13.1: {}
-
   react-is@17.0.2: {}
-
-  react-qr-code@2.2.0(react@19.3.1):
-    dependencies:
-      prop-types: 15.8.1
-      qrcode-generator: 2.0.4
-      react: 19.3.1
 
   react@19.3.1: {}
 

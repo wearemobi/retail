@@ -29,9 +29,14 @@ const authMock = vi.hoisted(() => {
   return { hook };
 });
 
-vi.mock("@retail/common", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@retail/common")>();
+vi.mock("@wearemobi/satellite", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wearemobi/satellite")>();
   return { ...actual, playAdd: vi.fn(), playSuccess: vi.fn() };
+});
+
+vi.mock("@wearemobi/pay/shift", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wearemobi/pay/shift")>();
+  return { ...actual, DeviceSettingsDialog: () => null, ShiftDrawerDialog: () => null };
 });
 
 vi.mock("../src/lib/api", () => ({
@@ -52,6 +57,10 @@ vi.mock("../src/lib/api", () => ({
   productUnitPrice: (product: { effective_price?: number | null; base_price?: number }) =>
     product.effective_price ?? product.base_price ?? 0,
   syncOfflineSalesQueue: apiMock.syncOfflineSalesQueue,
+  shiftApi: {
+    getEmissionPoint: () => "M001",
+    setEmissionPoint: (emissionPoint: string) => emissionPoint,
+  },
 }));
 
 vi.mock("../src/lib/offlineStore", () => ({
@@ -76,9 +85,7 @@ vi.mock("../src/components/pos/CatalogGrid", () => ({
 vi.mock("../src/components/pos/CartPanel", () => ({ default: () => null }));
 vi.mock("../src/components/pos/CheckoutDialog", () => ({ default: () => null }));
 vi.mock("../src/components/pos/PendingOrdersDrawer", () => ({ default: () => null }));
-vi.mock("../src/components/pos/ShiftDrawerDialog", () => ({ default: () => null }));
 vi.mock("../src/components/pos/OfflineQueueDrawer", () => ({ default: () => null }));
-vi.mock("../src/components/pos/DeviceSettingsDialog", () => ({ default: () => null }));
 
 import PosScreen from "../src/components/pos/PosScreen";
 import { useCartStore } from "../src/store/cart.store";

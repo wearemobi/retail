@@ -1,4 +1,4 @@
-import { Button } from "@retail/common";
+import { Button } from "@wearemobi/ui";
 
 interface PresaleConfirmDialogProps {
   open: boolean;

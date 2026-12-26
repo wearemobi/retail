@@ -126,6 +126,7 @@ describe("PendingOrdersDrawer (SPEC-WRTL2)", () => {
         legal_name: "ACME S.A. de C.V.",
         commercial_name: "ACME",
         tax_id: "0614-121024-101-9",
+        is_withholding_agent: false,
       },
     ]);
   });

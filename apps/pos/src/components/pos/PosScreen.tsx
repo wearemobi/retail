@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, ShoppingCart, Star } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle, Button, playAdd, type SatelliteTheme } from "@retail/common";
+import { playAdd, useDebouncedValue } from "@wearemobi/satellite";
+import { Alert, AlertDescription, AlertTitle, Button, type ThemeMode } from "@wearemobi/ui";
+import {
+  DeviceSettingsDialog,
+  ShiftDrawerDialog,
+  type ShiftApiAdapter,
+} from "@wearemobi/pay/shift";
 import {
   calculateCart,
   fetchBusinesses,
@@ -8,9 +14,11 @@ import {
   fetchProductBySku,
   fetchProducts,
   fetchTenantCountryCode,
+  getCurrentEmissionPoint,
   isApiNetworkError,
   resolveProductByBarcode,
   resolveTenantId,
+  shiftApi,
   syncOfflineSalesQueue,
   type BarcodeLookup,
   type Business,
@@ -29,15 +37,12 @@ import {
   formatScaledQuantity,
   toScaled,
 } from "../../lib/quantity";
-import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
 import CatalogGrid from "./CatalogGrid";
 import CartPanel from "./CartPanel";
 import CheckoutDialog from "./CheckoutDialog";
 import PendingOrdersDrawer from "./PendingOrdersDrawer";
-import ShiftDrawerDialog from "./ShiftDrawerDialog";
 import OfflineQueueDrawer from "./OfflineQueueDrawer";
-import DeviceSettingsDialog from "./DeviceSettingsDialog";
 import ReturnDialog from "./ReturnDialog";
 import PosHeader, {
   scaleMultiplier,
@@ -93,7 +98,7 @@ function barcodeQuantity(barcode: BarcodeLookup["barcode"]): number {
 }
 
 interface PosScreenProps {
-  theme?: SatelliteTheme;
+  theme?: ThemeMode;
   onToggleTheme?: () => void;
 }
 
@@ -133,6 +138,10 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const activeBusinessId = useAuthStore((state) => state.businessId);
   const setBusinessId = useAuthStore((state) => state.setBusinessId);
+  const operatorId = useAuthStore((state) => state.operatorId);
+  const operatorName = useAuthStore((state) => state.operatorName);
+  const roles = useAuthStore((state) => state.roles);
+  const logout = useAuthStore((state) => state.logout);
 
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
@@ -146,6 +155,30 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
 
   const totals = resolveCartTotals(items, taxRateBps, serverQuote);
   const total = totals.grandTotal;
+
+  const shiftOperator = useMemo(
+    () => ({ id: operatorId, name: operatorName, businessId: activeBusinessId }),
+    [operatorId, operatorName, activeBusinessId],
+  );
+
+  // POS keeps its onShiftOpened notice and auto-close after opening a shift
+  // while the dialog itself lives in @wearemobi/pay/shift.
+  const posShiftApi = useMemo<ShiftApiAdapter>(
+    () => ({
+      ...shiftApi,
+      openShift: async (input) => {
+        const created = await shiftApi.openShift(input);
+        const emissionPoint = input.emission_point || getCurrentEmissionPoint();
+        setShiftNotice(
+          `Caja abierta en ${emissionPoint} · Fondo inicial ${formatScaledMoney(input.opening_cash)}`,
+        );
+        window.setTimeout(() => setShiftNotice(""), 4500);
+        setShiftOpen(false);
+        return created;
+      },
+    }),
+    [],
+  );
 
   // Resolve tenant tax config (country_code) once per mount.
   useEffect(() => {
@@ -735,13 +768,12 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
       <ShiftDrawerDialog
         open={shiftOpen}
         onClose={() => setShiftOpen(false)}
+        api={posShiftApi}
+        operator={shiftOperator}
+        roles={roles}
+        emissionPoint={getCurrentEmissionPoint()}
         onShiftChange={setCurrentShift}
-        onShiftOpened={({ emissionPoint, openingCash }) => {
-          setShiftNotice(
-            `Caja abierta en ${emissionPoint} · Fondo inicial ${formatScaledMoney(openingCash)}`,
-          );
-          window.setTimeout(() => setShiftNotice(""), 4500);
-        }}
+        onLogout={logout}
       />
 
       <OfflineQueueDrawer
@@ -754,8 +786,12 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
 
       <DeviceSettingsDialog
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        api={shiftApi}
+        operator={shiftOperator}
+        roles={roles}
+        emissionPoint={getCurrentEmissionPoint()}
         currentShift={currentShift}
+        onClose={() => setSettingsOpen(false)}
         onSaved={() => setEmissionPointVersion((v) => v + 1)}
       />
 
