@@ -27,8 +27,8 @@ importers:
         specifier: ^0.2.1
         version: 0.2.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wearemobi/satellite':
-        specifier: ^0.1.0
-        version: 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.1.1
+        version: 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wearemobi/ui':
         specifier: ^0.1.1
         version: 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -911,8 +911,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@wearemobi/satellite@0.1.0':
-    resolution: {integrity: sha512-BnJxshWmQPGREJg5Ws5jD7LH+9OJ5oKXSkBG78sa/kzzTdq5FqybzSk6ommh9KApLJC7EG+adaPxOsvBP8toag==, tarball: https://npm.pkg.github.com/download/@wearemobi/satellite/0.1.0/ab4736000459247785d06fe4464505e2de213381}
+  '@wearemobi/satellite@0.1.1':
+    resolution: {integrity: sha512-QO9FbGWx3GiCQo1Y/mozIdbTg80y93MVXXKPI0a36E3hDzBV/zddONESW0UQAMo8vExPOnZTw5ZlBUHfoW40Cw==, tarball: https://npm.pkg.github.com/download/@wearemobi/satellite/0.1.1/2b2256ada54e8e8c72ad3d6820501b995a69bb30}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2342,11 +2342,11 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@wearemobi/satellite@0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/satellite@0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@wearemobi/api': 0.1.0
       '@wearemobi/money': 0.1.0
-      '@wearemobi/ui': 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wearemobi/ui': 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

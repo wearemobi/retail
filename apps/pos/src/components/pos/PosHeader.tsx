@@ -106,33 +106,35 @@ export default function PosHeader({
       online={isOnline}
       actions={
         <>
-          <Button
-            variant={isOnline ? "outline" : "destructive"}
-            size="xs"
-            onClick={onOpenOfflineQueue}
-            className="h-7 gap-1.5"
-            aria-label={
-              isOnline
-                ? `Online, ${offlineQueueCount} en cola`
-                : `Offline, ${offlineQueueCount} en cola`
-            }
-            title={isOnline ? "Conectividad" : "Modo contingencia offline"}
-          >
-            {isOnline ? (
-              <Wifi className="size-3.5 text-emerald-600" aria-hidden="true" />
-            ) : (
-              <CloudOff className="size-3.5" aria-hidden="true" />
-            )}
-            <span>{isOnline ? "Online" : "Offline"}</span>
-            {offlineQueueCount > 0 && (
-              <Badge
-                variant={isOnline ? "accent" : "secondary"}
-                className="text-[10px]"
-              >
-                {offlineQueueCount}
-              </Badge>
-            )}
-          </Button>
+          {(!isOnline || offlineQueueCount > 0) && (
+            <Button
+              variant={isOnline ? "outline" : "destructive"}
+              size="xs"
+              onClick={onOpenOfflineQueue}
+              className="h-7 gap-1.5"
+              aria-label={
+                isOnline
+                  ? `Cola offline: ${offlineQueueCount} pendientes`
+                  : `Offline, ${offlineQueueCount} en cola`
+              }
+              title={isOnline ? "Cola de ventas offline" : "Modo contingencia offline"}
+            >
+              {isOnline ? (
+                <Wifi className="size-3.5 text-emerald-600" aria-hidden="true" />
+              ) : (
+                <CloudOff className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{isOnline ? "Cola" : "Offline"}</span>
+              {offlineQueueCount > 0 && (
+                <Badge
+                  variant={isOnline ? "accent" : "secondary"}
+                  className="text-[10px]"
+                >
+                  {offlineQueueCount}
+                </Badge>
+              )}
+            </Button>
+          )}
 
           <Button
             variant={shiftOpen ? "outline" : "accent"}
