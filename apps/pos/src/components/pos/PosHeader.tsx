@@ -80,7 +80,7 @@ export default function PosHeader({
 
   return (
     <SatelliteHeader
-      title="MobiWare Retail POS"
+      title="Punto de Venta"
       tenantId={resolveTenantId()}
       icon={<Store className="size-4" aria-hidden="true" />}
       businesses={businesses}
@@ -94,12 +94,12 @@ export default function PosHeader({
           label: "Carrito",
           value: cartCount,
           valueClassName: cartCount > 0 ? "text-accent-brand" : undefined,
-          className: "lg:hidden",
+          className: "hidden sm:inline-flex lg:hidden",
         },
         {
           label: "Total",
           value: formatScaledMoney(cartTotal),
-          className: "lg:hidden",
+          className: "hidden sm:inline-flex lg:hidden",
         },
       ]}
       operatorName={operatorName}

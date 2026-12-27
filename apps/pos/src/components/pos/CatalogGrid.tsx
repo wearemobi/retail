@@ -155,14 +155,16 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
                 </div>
               </CardHeader>
 
-              <div className="mt-auto flex items-baseline justify-between gap-2 px-3 pb-2">
+              <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-3 pb-2">
                 <div className="min-w-0">
-                  <span className="text-lg font-bold tabular-nums text-accent-brand">
-                    {formatScaledMoney(productUnitPrice(product))}
-                  </span>
-                  <span className="ml-1 text-[11px] text-muted-foreground">
-                    / {weighted ? "peso" : "unidad"}
-                  </span>
+                  <div className="flex items-baseline gap-1 whitespace-nowrap">
+                    <span className="text-lg font-bold tabular-nums text-accent-brand">
+                      {formatScaledMoney(productUnitPrice(product))}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      / {weighted ? "peso" : "u."}
+                    </span>
+                  </div>
                   {inCart && (
                     <p className="text-[11px] font-medium text-muted-foreground">
                       En carrito: {formatScaledQuantity(inCart.quantity)} {label}
