@@ -1,3 +1,4 @@
+import { Store } from "lucide-react";
 import { LoginScreen } from "@wearemobi/satellite";
 import { fetchCashiers, loginWithPin, resolveTenantId } from "../../lib/api";
 import { useAuthStore } from "../../store/auth";
@@ -8,7 +9,8 @@ export default function PosLoginScreen() {
   const login = useAuthStore((state) => state.login);
   return (
     <LoginScreen
-      title="MobiWare Retail POS"
+      icon={<Store className="size-10" strokeWidth={1.75} aria-hidden="true" />}
+      title="Retail POS"
       subtitle="Terminal de punto de venta"
       operatorsAriaLabel="Cajeros autorizados"
       accentColor="retail"
