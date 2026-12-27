@@ -102,7 +102,7 @@ export default function CartPanel({
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-border px-4">
         <div className="flex items-center gap-2">
           <ShoppingCart className="h-4 w-4 text-accent-brand" aria-hidden="true" />
           <h2 className="text-sm font-bold">Carrito</h2>

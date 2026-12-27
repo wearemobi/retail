@@ -556,16 +556,13 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
       />
 
       <div className="flex min-h-0 flex-1">
-        <main
-          className="min-w-0 flex-1 overflow-y-auto p-3"
-          style={{ zoom: scaleMultiplier(fontScale) }}
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-[52px] shrink-0 items-center gap-2 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               aria-pressed={!selectedCategoryId}
               onClick={() => setSelectedCategoryId("")}
-              className={`rounded-full border px-3 py-1.5 text-xs ${
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs ${
                 !selectedCategoryId
                   ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
                   : "border-border text-muted-foreground"
@@ -579,7 +576,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
                 type="button"
                 aria-pressed={selectedCategoryId === category.id}
                 onClick={() => setSelectedCategoryId(category.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs ${
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs ${
                   selectedCategoryId === category.id
                     ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
                     : "border-border text-muted-foreground"
@@ -592,7 +589,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
               type="button"
               aria-pressed={onlyFavorites}
               onClick={() => setOnlyFavorites((value) => !value)}
-              className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${
                 onlyFavorites
                   ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
                   : "border-border text-muted-foreground"
@@ -602,6 +599,11 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
               Favoritos
             </button>
           </div>
+
+          <main
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+            style={{ zoom: scaleMultiplier(fontScale) }}
+          >
 
           {shiftNotice && (
             <div
@@ -692,7 +694,8 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           {!error && !(loading && products.length === 0) && (
             <CatalogGrid products={products} columns={columns} onAdd={handleAdd} />
           )}
-        </main>
+          </main>
+        </div>
 
         <aside className="hidden w-[380px] shrink-0 border-l border-border bg-card/40 lg:block">
           <CartPanel
