@@ -24,14 +24,14 @@ importers:
         specifier: ^0.1.0
         version: 0.1.0
       '@wearemobi/pay':
-        specifier: ^0.2.1
-        version: 0.2.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.3.0
+        version: 0.3.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wearemobi/satellite':
-        specifier: ^0.1.1
-        version: 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.0
+        version: 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wearemobi/ui':
-        specifier: ^0.1.1
-        version: 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.0
+        version: 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.75.0
         version: 1.75.0(@types/react@19.3.0)(react@19.3.1)
@@ -902,29 +902,26 @@ packages:
   '@wearemobi/api@0.1.0':
     resolution: {integrity: sha512-oK1mF7eFMb3kS7kfuT3WUNFzIh2kO3pXc7Ug2U/VKMDv5gG9O171CL+SF4x5exBQ5CBwIuB6bwXc4NZU7Z1Neg==, tarball: https://npm.pkg.github.com/download/@wearemobi/api/0.1.0/d3ce2420650f37fc2323b955bf0ec6d8a31ce8af}
 
+  '@wearemobi/api@0.1.1':
+    resolution: {integrity: sha512-6pZzAha5j2YFsgX6fMP2Tfz7B6KaWWmettauH0JoEJuiKl/F/Z1AjweiW8nhI/ptp02U52Nk9OcJjYlMXlRrVg==, tarball: https://npm.pkg.github.com/download/@wearemobi/api/0.1.1/eb674d5ffb24dea7bb78698e4257ac8e00213aa4}
+
   '@wearemobi/money@0.1.0':
     resolution: {integrity: sha512-NsTjICFpdoOYZbfJGvMQLu/54Ve4StKQM8R2m2WdZ8Ab8zGdfbuZvvPT/VFiljZzhKAfy6YIEIbQMQyy74OWNw==, tarball: https://npm.pkg.github.com/download/@wearemobi/money/0.1.0/e9459f5f598f2e084225c9f6b096281172813022}
 
-  '@wearemobi/pay@0.2.1':
-    resolution: {integrity: sha512-0ObUtQaeY/1fmCcQmQEMgfj8SlQCYz03/PU1C8tN6wj/oNRg5H8rB5DPf7CKPi1hI5/Sgjm55D/GAlONbhEHbg==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.2.1/6c735a188443dc40fede5e8bfc06536bcb049e33}
+  '@wearemobi/pay@0.3.0':
+    resolution: {integrity: sha512-gQfsjqO4kftTCI2R+/z87PGaSG6h79gRMKM6GBHDv5a4AtldlkcI436RBcbo0MSK3xL/AeycgF+FrotQBOmVow==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.3.0/9a507a193d0271362a0c085072c7a1eb241f72c3}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@wearemobi/satellite@0.1.1':
-    resolution: {integrity: sha512-QO9FbGWx3GiCQo1Y/mozIdbTg80y93MVXXKPI0a36E3hDzBV/zddONESW0UQAMo8vExPOnZTw5ZlBUHfoW40Cw==, tarball: https://npm.pkg.github.com/download/@wearemobi/satellite/0.1.1/2b2256ada54e8e8c72ad3d6820501b995a69bb30}
+  '@wearemobi/satellite@0.2.0':
+    resolution: {integrity: sha512-x4EBL9Y2L/4j8MSO7xle+dWeV4ztBaDezJLZa3f7y27+pwxoExOnlhJWtadr0rQh1IgXtXQxGzvr/5MppndeEQ==, tarball: https://npm.pkg.github.com/download/@wearemobi/satellite/0.2.0/d6d25606a2e6a7a97ed3e08ed1ae8229128f6e5b}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@wearemobi/ui@0.1.0':
-    resolution: {integrity: sha512-T3T2XijXMk9MMX/S+R4cd0l7qyTcqGmkOwWkrDAn1D3zS0nJD7tR7V2/AOZglbornmA6OPhmODEp3agRaBQP1Q==, tarball: https://npm.pkg.github.com/download/@wearemobi/ui/0.1.0/8dcb6a6bf428bc152f2bd235e4f95b5f46e2235a}
-    peerDependencies:
-      react: ^19.0.0
-      react-dom: ^19.0.0
-
-  '@wearemobi/ui@0.1.1':
-    resolution: {integrity: sha512-tFD82CgNGIJKHeb1i8Q6/+h5nXP6VUzDjqBEgqbnjdtWN47uZmtLKNtQHx/GbxPypI/OTd6mLOk96/MhjagB2w==, tarball: https://npm.pkg.github.com/download/@wearemobi/ui/0.1.1/e8f9108c9c887c2d913744cde6a25f5b3d39f1e4}
+  '@wearemobi/ui@0.2.0':
+    resolution: {integrity: sha512-maMtVatl8nA/goIVoTsrkXmNt2ibFTdjsWHE+vCm0o7nRDKuhOc+ilmTkdyzOwBshF1WOe58nDvCwKyOM1V4hw==, tarball: https://npm.pkg.github.com/download/@wearemobi/ui/0.2.0/20587fa59db4b8f1fc2708a6accd931df801029b}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2330,23 +2327,27 @@ snapshots:
     dependencies:
       openapi-fetch: 0.13.8
 
+  '@wearemobi/api@0.1.1':
+    dependencies:
+      openapi-fetch: 0.13.8
+
   '@wearemobi/money@0.1.0': {}
 
-  '@wearemobi/pay@0.2.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/pay@0.3.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@wearemobi/money': 0.1.0
-      '@wearemobi/ui': 0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wearemobi/ui': 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@wearemobi/satellite@0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/satellite@0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@wearemobi/api': 0.1.0
+      '@wearemobi/api': 0.1.1
       '@wearemobi/money': 0.1.0
-      '@wearemobi/ui': 0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wearemobi/ui': 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -2356,18 +2357,7 @@ snapshots:
       - immer
       - use-sync-external-store
 
-  '@wearemobi/ui@0.1.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      class-variance-authority: 0.7.1
-      clsx: 2.1.1
-      lucide-react: 1.75.0(@types/react@19.3.0)(react@19.3.1)
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      tailwind-merge: 3.7.0
-    transitivePeerDependencies:
-      - '@types/react'
-
-  '@wearemobi/ui@0.1.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/ui@0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
