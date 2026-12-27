@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, ShoppingCart, Star } from "lucide-react";
+import { AlertCircle, AlertTriangle, LayoutGrid, ShoppingCart, Star } from "lucide-react";
 import { playAdd, useDebouncedValue } from "@wearemobi/satellite";
 import { Alert, AlertDescription, AlertTitle, Button, type ThemeMode } from "@wearemobi/ui";
 import {
@@ -556,52 +556,61 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
       />
 
       <div className="flex min-h-0 flex-1">
-        <main
-          className="min-w-0 flex-1 overflow-y-auto p-3"
-          style={{ zoom: scaleMultiplier(fontScale) }}
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-[52px] shrink-0 items-center gap-5 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               aria-pressed={!selectedCategoryId}
               onClick={() => setSelectedCategoryId("")}
-              className={`rounded-full border px-3 py-1.5 text-xs ${
+              className={`relative flex h-full shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium transition-colors ${
                 !selectedCategoryId
-                  ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                  : "border-border text-muted-foreground"
+                  ? "border-app-tint text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
+              <LayoutGrid className="size-3.5" aria-hidden="true" />
               Todas
             </button>
+            <button
+              type="button"
+              aria-pressed={onlyFavorites}
+              onClick={() => setOnlyFavorites((value) => !value)}
+              className={`relative flex h-full shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium transition-colors ${
+                onlyFavorites
+                  ? "border-app-tint text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Star
+                className={`size-3.5 ${onlyFavorites ? "fill-app-tint text-app-tint" : ""}`}
+                aria-hidden="true"
+              />
+              Favoritos
+            </button>
+            {categories.length > 0 && (
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
+            )}
             {categories.map((category) => (
               <button
                 key={category.id}
                 type="button"
                 aria-pressed={selectedCategoryId === category.id}
                 onClick={() => setSelectedCategoryId(category.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs ${
+                className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
                   selectedCategoryId === category.id
-                    ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                    : "border-border text-muted-foreground"
+                    ? "border-app-tint text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {category.name}
               </button>
             ))}
-            <button
-              type="button"
-              aria-pressed={onlyFavorites}
-              onClick={() => setOnlyFavorites((value) => !value)}
-              className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${
-                onlyFavorites
-                  ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                  : "border-border text-muted-foreground"
-              }`}
-            >
-              <Star className="h-3 w-3" aria-hidden="true" />
-              Favoritos
-            </button>
           </div>
+
+          <main
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+            style={{ zoom: scaleMultiplier(fontScale) }}
+          >
 
           {shiftNotice && (
             <div
@@ -692,7 +701,8 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           {!error && !(loading && products.length === 0) && (
             <CatalogGrid products={products} columns={columns} onAdd={handleAdd} />
           )}
-        </main>
+          </main>
+        </div>
 
         <aside className="hidden w-[380px] shrink-0 border-l border-border bg-card/40 lg:block">
           <CartPanel
