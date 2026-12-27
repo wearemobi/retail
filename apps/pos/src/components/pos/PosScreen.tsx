@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, ShoppingCart, Star } from "lucide-react";
+import { AlertCircle, AlertTriangle, LayoutGrid, ShoppingCart, Star } from "lucide-react";
 import { playAdd, useDebouncedValue } from "@wearemobi/satellite";
 import { Alert, AlertDescription, AlertTitle, Button, type ThemeMode } from "@wearemobi/ui";
 import {
@@ -562,30 +562,15 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
               type="button"
               aria-pressed={!selectedCategoryId}
               onClick={() => setSelectedCategoryId("")}
-              className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
+              className={`relative flex h-full shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium transition-colors ${
                 !selectedCategoryId
                   ? "border-app-tint text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
+              <LayoutGrid className="size-3.5" aria-hidden="true" />
               Todas
             </button>
-            {categories.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={selectedCategoryId === category.id}
-                onClick={() => setSelectedCategoryId(category.id)}
-                className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
-                  selectedCategoryId === category.id
-                    ? "border-app-tint text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {category.name}
-              </button>
-            ))}
-            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
             <button
               type="button"
               aria-pressed={onlyFavorites}
@@ -602,6 +587,24 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
               />
               Favoritos
             </button>
+            {categories.length > 0 && (
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
+            )}
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={selectedCategoryId === category.id}
+                onClick={() => setSelectedCategoryId(category.id)}
+                className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
+                  selectedCategoryId === category.id
+                    ? "border-app-tint text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {category.name}
+              </button>
+            ))}
           </div>
 
           <main
