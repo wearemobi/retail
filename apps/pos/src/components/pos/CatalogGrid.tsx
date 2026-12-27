@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Package, Plus, Refrigerator, Snowflake, Star } from "lucide-react";
-import { Badge, Button, Card, CardFooter, CardHeader } from "@wearemobi/ui";
+import { Badge, Button, Card, CardFooter, CardHeader, Skeleton } from "@wearemobi/ui";
 import { fetchVaultDownloadUrl, productUnitPrice, type Product } from "../../lib/api";
 import {
   formatScaledMoney,
@@ -29,6 +29,42 @@ function storageLabel(product: Product): string | null {
   if (product.storage_type === "REFRIGERATED") return "Refrigerado";
   if (product.storage_type === "FROZEN") return "Congelado";
   return null;
+}
+
+export function CatalogSkeleton({ columns }: { columns: PosColumnCount }) {
+  const count = columns <= 2 ? 4 : columns * 2;
+  return (
+    <ul
+      role="status"
+      aria-label="Cargando catálogo"
+      aria-busy="true"
+      className={`grid gap-3 ${COLUMN_CLASSES[columns]}`}
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <li key={index} aria-hidden="true">
+          <Card className="@container flex h-full flex-col">
+            <CardHeader className="flex-1 p-3 pb-2">
+              <div className="flex flex-col gap-2.5 @[270px]:flex-row @[270px]:items-start @[270px]:gap-3">
+                <Skeleton className="h-28 w-full shrink-0 rounded-xl @[270px]:h-20 @[270px]:w-20" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className="h-4 w-4/5" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              </div>
+            </CardHeader>
+            <div className="mt-auto flex flex-col gap-2 px-3 pb-3 @[270px]:flex-row @[270px]:items-center @[270px]:justify-between">
+              <div className="flex items-baseline justify-between gap-2 @[270px]:justify-start">
+                <Skeleton className="h-5 w-16" />
+                <Skeleton className="h-4 w-12 rounded-full" />
+              </div>
+              <Skeleton className="h-8 w-full rounded-lg @[270px]:h-9 @[270px]:w-24" />
+            </div>
+          </Card>
+        </li>
+      ))}
+      <span className="sr-only">Cargando catálogo…</span>
+    </ul>
+  );
 }
 
 export default function CatalogGrid({ products, columns, onAdd }: CatalogGridProps) {
@@ -64,7 +100,10 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
   }
 
   return (
-    <ul className={`grid gap-3 ${COLUMN_CLASSES[columns]}`} aria-label="Catálogo de productos">
+    <ul
+      className={`animate-fade-slide-in grid gap-3 ${COLUMN_CLASSES[columns]}`}
+      aria-label="Catálogo de productos"
+    >
       {products.map((product, index) => {
         const sku = product.sku ?? "";
         const key = product.id ?? sku ?? product.name ?? String(index);
@@ -155,37 +194,39 @@ export default function CatalogGrid({ products, columns, onAdd }: CatalogGridPro
                 </div>
               </CardHeader>
 
-              <div className="mt-auto flex items-baseline justify-between gap-2 px-3 pb-2">
-                <div className="min-w-0">
-                  <span className="text-lg font-bold tabular-nums text-accent-brand">
-                    {formatScaledMoney(productUnitPrice(product))}
-                  </span>
-                  <span className="ml-1 text-[11px] text-muted-foreground">
-                    / {weighted ? "peso" : "unidad"}
-                  </span>
-                  {inCart && (
-                    <p className="text-[11px] font-medium text-muted-foreground">
-                      En carrito: {formatScaledQuantity(inCart.quantity)} {label}
-                    </p>
-                  )}
+              <CardFooter className="mt-auto flex flex-col items-stretch gap-2 p-3 pt-0 @[270px]:flex-row @[270px]:items-center @[270px]:justify-between @[270px]:gap-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 @[270px]:justify-start">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-1 whitespace-nowrap">
+                      <span className="text-lg font-bold tabular-nums text-accent-brand">
+                        {formatScaledMoney(productUnitPrice(product))}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        / {weighted ? "peso" : "u."}
+                      </span>
+                    </div>
+                    {inCart && (
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        En carrito: {formatScaledQuantity(inCart.quantity)} {label}
+                      </p>
+                    )}
+                  </div>
+                  {hasStock &&
+                    (outOfStock ? (
+                      <Badge variant="destructive" className="shrink-0 text-[10px]">
+                        Agotado
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
+                        {formatScaledQuantity(stockScaled)} {label}
+                      </Badge>
+                    ))}
                 </div>
-                {hasStock &&
-                  (outOfStock ? (
-                    <Badge variant="destructive" className="shrink-0 text-[10px]">
-                      Agotado
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
-                      {formatScaledQuantity(stockScaled)} {label}
-                    </Badge>
-                  ))}
-              </div>
 
-              <CardFooter className="p-3 pt-0">
                 <Button
                   size="sm"
                   variant={outOfStock ? "outline" : "accent"}
-                  className="w-full"
+                  className="w-full shrink-0 @[270px]:h-9 @[270px]:w-auto @[270px]:px-4"
                   disabled={outOfStock}
                   onClick={() => onAdd(product)}
                 >

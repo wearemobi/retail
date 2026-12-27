@@ -32,7 +32,10 @@ describe("PosHeader (SPEC-WRTL1)", () => {
       />,
     );
 
-    expect(screen.getAllByText("M001").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Configurar caja" })).toHaveAttribute(
+      "title",
+      "Configurar caja (M001)",
+    );
     const cartMetric = screen.getByText("Carrito:").parentElement;
     expect(cartMetric).toHaveTextContent("Carrito:2");
     expect(screen.getByText("Cajero Uno")).toBeInTheDocument();

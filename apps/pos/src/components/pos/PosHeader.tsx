@@ -1,4 +1,14 @@
-import { CloudOff, RotateCcw, Search, ShoppingBag, Store, Wallet, Wifi } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  CloudOff,
+  RotateCcw,
+  Search,
+  Settings,
+  ShoppingBag,
+  Store,
+  Wallet,
+  Wifi,
+} from "lucide-react";
 import { SatelliteHeader } from "@wearemobi/satellite";
 import { Badge, Button, Input, cn, type ThemeMode } from "@wearemobi/ui";
 import {
@@ -48,6 +58,56 @@ interface PosHeaderProps {
   onToggleTheme?: () => void;
 }
 
+function RibbonAction({
+  icon,
+  label,
+  badge,
+  active = false,
+  destructive = false,
+  ariaLabel,
+  title,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  badge?: number;
+  active?: boolean;
+  destructive?: boolean;
+  ariaLabel: string;
+  title: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      title={title}
+      className={cn(
+        "relative flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-tint/40 sm:h-10 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-0 sm:text-xs",
+        destructive
+          ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
+          : active
+            ? "border-transparent bg-app-tint text-app-tint-foreground hover:opacity-95"
+            : "border-border/70 bg-background text-foreground/85 hover:bg-muted/70 hover:text-foreground",
+      )}
+    >
+      <span className="relative flex items-center justify-center">
+        {icon}
+        {typeof badge === "number" && badge > 0 && (
+          <Badge
+            variant={active ? "secondary" : "accent"}
+            className="absolute -top-2 -right-3 h-4 min-w-4 justify-center px-1 text-[10px] leading-none sm:static sm:ml-1"
+          >
+            {badge}
+          </Badge>
+        )}
+      </span>
+      <span className="leading-none whitespace-nowrap">{label}</span>
+    </button>
+  );
+}
+
 export default function PosHeader({
   search,
   onSearch,
@@ -80,105 +140,27 @@ export default function PosHeader({
 
   return (
     <SatelliteHeader
-      title="MobiWare Retail POS"
+      title="Punto de Venta"
       tenantId={resolveTenantId()}
       icon={<Store className="size-4" aria-hidden="true" />}
       businesses={businesses}
       activeBusinessId={activeBusinessId}
       onBusinessChange={onBusinessChange}
-      terminalLabel={emissionPoint}
-      onTerminalClick={onOpenSettings}
-      terminalAriaLabel="Configurar caja"
       metrics={[
         {
           label: "Carrito",
           value: cartCount,
           valueClassName: cartCount > 0 ? "text-accent-brand" : undefined,
-          className: "lg:hidden",
+          className: "hidden sm:inline-flex lg:hidden",
         },
         {
           label: "Total",
           value: formatScaledMoney(cartTotal),
-          className: "lg:hidden",
+          className: "hidden sm:inline-flex lg:hidden",
         },
       ]}
       operatorName={operatorName}
       online={isOnline}
-      actions={
-        <>
-          {(!isOnline || offlineQueueCount > 0) && (
-            <Button
-              variant={isOnline ? "outline" : "destructive"}
-              size="xs"
-              onClick={onOpenOfflineQueue}
-              className="h-7 gap-1.5"
-              aria-label={
-                isOnline
-                  ? `Cola offline: ${offlineQueueCount} pendientes`
-                  : `Offline, ${offlineQueueCount} en cola`
-              }
-              title={isOnline ? "Cola de ventas offline" : "Modo contingencia offline"}
-            >
-              {isOnline ? (
-                <Wifi className="size-3.5 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <CloudOff className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{isOnline ? "Cola" : "Offline"}</span>
-              {offlineQueueCount > 0 && (
-                <Badge
-                  variant={isOnline ? "accent" : "secondary"}
-                  className="text-[10px]"
-                >
-                  {offlineQueueCount}
-                </Badge>
-              )}
-            </Button>
-          )}
-
-          <Button
-            variant={shiftOpen ? "outline" : "accent"}
-            size="xs"
-            onClick={onOpenShift}
-            className="h-7 gap-1.5"
-            aria-label={shiftOpen ? "Turno abierto" : "Abrir caja"}
-            title="Turno de caja"
-          >
-            <Wallet className="size-3.5" aria-hidden="true" />
-            <span>{shiftOpen ? "Turno Abierto" : "Abrir Caja"}</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onOpenOrders}
-            className="h-7 gap-1.5"
-            aria-label={`Órdenes pendientes (${pendingOrdersCount})`}
-            title="Órdenes pendientes de Tienda"
-          >
-            <ShoppingBag className="size-3.5" aria-hidden="true" />
-            <span>Órdenes</span>
-            <Badge
-              variant={pendingOrdersCount > 0 ? "accent" : "outline"}
-              className="text-[10px]"
-            >
-              {pendingOrdersCount}
-            </Badge>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onOpenReturn}
-            className="h-7 gap-1.5"
-            aria-label="Registrar devolución"
-            title="Devolución"
-          >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            <span>Devolución</span>
-          </Button>
-        </>
-      }
       viewOptions={
         <>
           <div className="flex flex-col gap-1.5">
@@ -242,39 +224,104 @@ export default function PosHeader({
       onToggleTheme={onToggleTheme}
       onLogout={logout}
       bottomSlot={
-        <div className="relative flex items-center">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                onSearchSubmit(search);
-              }
-            }}
-            placeholder="Buscar producto o escanear código…"
-            aria-label="Buscar producto o escanear código"
-            className={cn(
-              "pl-9 focus-visible:ring-accent-brand",
-              search.trim().length > 0 && "pr-24",
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onSearchSubmit(search);
+                }
+              }}
+              placeholder="Buscar producto o escanear código…"
+              aria-label="Buscar producto o escanear código"
+              className={cn(
+                "h-10 pl-9 focus-visible:ring-accent-brand",
+                search.trim().length > 0 && "pr-24",
+              )}
+            />
+            {search.trim().length > 0 && (
+              <Button
+                type="button"
+                variant="accent"
+                size="xs"
+                onClick={() => onSearchSubmit(search)}
+                className="absolute right-1.5 h-7 px-2.5"
+              >
+                Agregar
+              </Button>
             )}
-          />
-          {search.trim().length > 0 && (
-            <Button
-              type="button"
-              variant="accent"
-              size="xs"
-              onClick={() => onSearchSubmit(search)}
-              className="absolute right-1.5 h-7 px-2.5"
-            >
-              Agregar
-            </Button>
-          )}
+          </div>
+
+          <div
+            className={cn(
+              "grid gap-1.5 sm:flex sm:shrink-0 sm:items-center",
+              !isOnline || offlineQueueCount > 0 ? "grid-cols-5" : "grid-cols-4",
+            )}
+          >
+            {(!isOnline || offlineQueueCount > 0) && (
+              <RibbonAction
+                icon={
+                  isOnline ? (
+                    <Wifi className="size-4 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <CloudOff className="size-4" aria-hidden="true" />
+                  )
+                }
+                label={isOnline ? "Cola" : "Offline"}
+                badge={offlineQueueCount}
+                destructive={!isOnline}
+                ariaLabel={
+                  isOnline
+                    ? `Cola offline: ${offlineQueueCount} pendientes`
+                    : `Offline, ${offlineQueueCount} en cola`
+                }
+                title={isOnline ? "Cola de ventas offline" : "Modo contingencia offline"}
+                onClick={onOpenOfflineQueue}
+              />
+            )}
+
+            <RibbonAction
+              icon={<Wallet className="size-4" aria-hidden="true" />}
+              label={shiftOpen ? "Turno" : "Abrir caja"}
+              active={!shiftOpen}
+              ariaLabel={shiftOpen ? "Turno abierto" : "Abrir caja"}
+              title="Turno de caja"
+              onClick={onOpenShift}
+            />
+
+            <RibbonAction
+              icon={<ShoppingBag className="size-4" aria-hidden="true" />}
+              label="Órdenes"
+              badge={pendingOrdersCount}
+              ariaLabel={`Órdenes pendientes (${pendingOrdersCount})`}
+              title="Órdenes pendientes de Tienda"
+              onClick={onOpenOrders}
+            />
+
+            <RibbonAction
+              icon={<RotateCcw className="size-4" aria-hidden="true" />}
+              label="Devolver"
+              ariaLabel="Registrar devolución"
+              title="Devolución"
+              onClick={onOpenReturn}
+            />
+
+            <RibbonAction
+              icon={<Settings className="size-4" aria-hidden="true" />}
+              label="Config"
+              ariaLabel="Configurar caja"
+              title={`Configurar caja (${emissionPoint})`}
+              onClick={onOpenSettings}
+            />
+          </div>
         </div>
       }
     />
