@@ -557,15 +557,15 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-[52px] shrink-0 items-center gap-2 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex h-[52px] shrink-0 items-center gap-5 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               aria-pressed={!selectedCategoryId}
               onClick={() => setSelectedCategoryId("")}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs ${
+              className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
                 !selectedCategoryId
-                  ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                  : "border-border text-muted-foreground"
+                  ? "border-app-tint text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
               Todas
@@ -576,26 +576,30 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
                 type="button"
                 aria-pressed={selectedCategoryId === category.id}
                 onClick={() => setSelectedCategoryId(category.id)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs ${
+                className={`relative flex h-full shrink-0 items-center border-b-2 text-sm font-medium transition-colors ${
                   selectedCategoryId === category.id
-                    ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                    : "border-border text-muted-foreground"
+                    ? "border-app-tint text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {category.name}
               </button>
             ))}
+            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
             <button
               type="button"
               aria-pressed={onlyFavorites}
               onClick={() => setOnlyFavorites((value) => !value)}
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${
+              className={`relative flex h-full shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium transition-colors ${
                 onlyFavorites
-                  ? "border-accent-brand bg-accent-brand/10 text-accent-brand"
-                  : "border-border text-muted-foreground"
+                  ? "border-app-tint text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Star className="h-3 w-3" aria-hidden="true" />
+              <Star
+                className={`size-3.5 ${onlyFavorites ? "fill-app-tint text-app-tint" : ""}`}
+                aria-hidden="true"
+              />
               Favoritos
             </button>
           </div>
