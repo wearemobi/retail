@@ -73,6 +73,7 @@ vi.mock("../src/store/auth", () => ({
 }));
 
 vi.mock("../src/components/pos/CatalogGrid", () => ({
+  CatalogSkeleton: () => null,
   default: ({ products }: { products: { name?: string }[] }) => (
     <div data-testid="catalog">
       {products.map((product) => (

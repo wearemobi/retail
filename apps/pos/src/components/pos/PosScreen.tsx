@@ -38,7 +38,7 @@ import {
   toScaled,
 } from "../../lib/quantity";
 import { useCheckoutPrerequisites } from "../../hooks/useCheckoutPrerequisites";
-import CatalogGrid from "./CatalogGrid";
+import CatalogGrid, { CatalogSkeleton } from "./CatalogGrid";
 import CartPanel from "./CartPanel";
 import CheckoutDialog from "./CheckoutDialog";
 import PendingOrdersDrawer from "./PendingOrdersDrawer";
@@ -637,10 +637,10 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
               data-testid="shift-closed-warning"
               role="note"
               variant="warning"
-              className="mb-3"
+              className="mb-3 flex flex-wrap items-center gap-3 sm:flex-nowrap"
             >
               <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
+                className="h-4 w-4 shrink-0 text-amber-800 dark:text-amber-400"
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1 space-y-0.5">
@@ -653,7 +653,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
                 type="button"
                 variant="outline"
                 size="sm"
-                className="shrink-0 self-center border-amber-300 bg-card text-foreground hover:bg-amber-100/70 dark:border-amber-800 dark:hover:bg-amber-900/50"
+                className="shrink-0 border-amber-300 bg-card text-foreground hover:bg-amber-100/70 dark:border-amber-800 dark:hover:bg-amber-900/50"
                 onClick={() => setShiftOpen(true)}
               >
                 Abrir caja
@@ -686,7 +686,7 @@ export default function PosScreen({ theme, onToggleTheme }: PosScreenProps = {})
           )}
 
           {!error && loading && products.length === 0 && (
-            <p className="animate-pulse text-sm text-muted-foreground">Cargando catálogo…</p>
+            <CatalogSkeleton columns={columns} />
           )}
 
           {!error && !(loading && products.length === 0) && (
