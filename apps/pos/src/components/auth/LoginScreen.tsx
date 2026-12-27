@@ -10,8 +10,8 @@ export default function PosLoginScreen() {
   return (
     <LoginScreen
       icon={<Store className="size-10" strokeWidth={1.75} aria-hidden="true" />}
-      title="Retail POS"
-      subtitle="Terminal de punto de venta"
+      title="Punto de Venta"
+      subtitle="POS"
       operatorsAriaLabel="Cajeros autorizados"
       accentColor="retail"
       allowedRoles={[...POS_ROLES]}
