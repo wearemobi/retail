@@ -152,7 +152,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     await screen.findByText(/Desglose por tipo/i);
     fireEvent.click(screen.getByRole("button", { name: /Caja chica y Movimientos/i }));
     await screen.findByText(/Movimiento de caja chica/i);
-    expect(screen.getByText("OPEN")).toBeInTheDocument();
+    expect(screen.getByText("Abierto")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Entrada" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salida" })).toBeInTheDocument();
 
@@ -501,9 +501,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
 
     expect(await screen.findByText(/Desglose por tipo/i)).toBeInTheDocument();
-    expect(screen.getByText(/Punto de emisión:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Operador:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Generado:/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Detalles del turno/i })).toBeInTheDocument();
     for (const label of [
       "Fondo inicial",
       "Ventas efectivo",
@@ -516,7 +514,8 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText("Ventas: 4")).toBeInTheDocument();
+    expect(screen.getByText(/Ventas: 4/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Desglose por tipo/i }));
     const table = screen.getByRole("table");
     expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("2");
     expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("$32.40");
@@ -541,7 +540,8 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
 
-    expect(await screen.findByText("Ventas: 3")).toBeInTheDocument();
+    expect(await screen.findByText(/Ventas: 3/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Desglose por tipo/i }));
     const table = screen.getByRole("table");
     expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("2");
     expect(within(table).getByText("Venta efectivo").closest("tr")).toHaveTextContent("$2.00");
@@ -556,7 +556,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Entrega de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     await screen.findByText(/Conteo de control X/i);
 
     expect(screen.getByText(/Control local: no cierra el turno ni se guarda/i)).toBeInTheDocument();
@@ -564,7 +564,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     expect(screen.getByText(/Diferencia local:/i)).toBeInTheDocument();
     expect(screen.getByText("-$1.00")).toBeInTheDocument();
     expect(shiftApi.closeShift).not.toHaveBeenCalled();
-    expect(screen.getByText("OPEN")).toBeInTheDocument();
+    expect(screen.getByText("Abierto")).toBeInTheDocument();
   });
 
   it("distinguishes supervisor Z route from signed X handover route (SPEC-WRTL25)", async () => {
@@ -573,7 +573,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
 
     const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Entrega de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(await screen.findByText(/Ruta con supervisor/i)).toBeInTheDocument();
     expect(screen.getByText(/Ruta sin supervisor/i)).toBeInTheDocument();
     expect(screen.getByText(/Corte X de entrega/i)).toBeInTheDocument();
@@ -584,7 +584,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
     expect(screen.queryByRole("button", { name: /Cierre Definitivo Z/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Entrega de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(await screen.findByText(/Ruta con supervisor/i)).toBeInTheDocument();
     expect(screen.getByText(/Corte X de entrega/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Cerrar turno \(Z\)/i })).not.toBeInTheDocument();
@@ -601,7 +601,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Ticket térmico X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Reporte X/i }));
 
     expect(await screen.findByText("CORTE X (CONTROL)")).toBeInTheDocument();
     expect(await screen.findByText("M.O.B.I. Payments")).toBeInTheDocument();
@@ -714,14 +714,14 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
-    expect(await screen.findByText("Ventas: 1")).toBeInTheDocument();
+    expect(await screen.findByText(/Ventas: 1/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Entrega de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     fireEvent.change(screen.getByLabelText(/Conteo de control \(USD\)/i), {
       target: { value: "40.00" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Ticket térmico X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Reporte X/i }));
     const heading = await screen.findByText("CORTE X (CONTROL)");
     const ticket = heading.closest("article");
     expect(ticket?.textContent).toContain("Efectivo contado");
@@ -759,6 +759,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
 
+    fireEvent.click(await screen.findByRole("button", { name: /Detalles del turno/i }));
     const badge = await screen.findByTestId("shift-mode-badge");
     await waitFor(() => expect(badge).toHaveAttribute("data-mode", "PARALLEL"));
     expect(badge).toHaveTextContent("Paralelo");
@@ -767,6 +768,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
         "Varios operadores pueden vender en paralelo; cada turno es independiente.",
       ),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
     expect(screen.queryByRole("button", { name: "Cambiar turno" })).not.toBeInTheDocument();
     expect(screen.queryByText(/^Cambio de turno$/)).not.toBeInTheDocument();
   });
@@ -781,10 +783,12 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
 
     const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Detalles del turno/i }));
     const badge = await screen.findByTestId("shift-mode-badge");
     await waitFor(() => expect(badge).toHaveAttribute("data-mode", "SEQUENTIAL"));
     expect(badge).toHaveTextContent("Secuencial");
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Cambio de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(await screen.findByRole("button", { name: "Cambiar turno" })).toBeInTheDocument();
     await waitFor(() => expect(shiftApi.getCurrentShiftByPoint).toHaveBeenCalledWith("M001"));
     expect(shiftApi.fetchCurrentShift).not.toHaveBeenCalled();
@@ -802,8 +806,10 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
 
     await screen.findByText(/Desglose por tipo/i);
+    fireEvent.click(screen.getByRole("button", { name: /Detalles del turno/i }));
     expect(screen.getByTestId("shift-mode-badge")).toHaveTextContent("Secuencial");
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Cambio de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(screen.queryByRole("button", { name: "Cambiar turno" })).not.toBeInTheDocument();
     expect(shiftApi.getCurrentShiftByPoint).not.toHaveBeenCalled();
     expect(shiftApi.fetchCurrentShift).toHaveBeenCalledWith("op1", "M001");
@@ -852,7 +858,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     render(<ShiftDrawerDialog open onClose={onClose} />);
 
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Cambio de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Cambiar turno" }));
     const handoffDialog = await screen.findByRole("dialog", { name: "Cambiar turno" });
     await within(handoffDialog).findByRole("option", { name: "Bob (bob)" });
@@ -898,7 +904,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     const { rerender } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
 
-    fireEvent.click(screen.getByRole("button", { name: /Corte X y Entrega de turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(await screen.findByText("Conteo de control X")).toBeInTheDocument();
     expect(screen.queryByText("Desglose por tipo")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
@@ -908,7 +914,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     expect(await screen.findByText("Movimientos (1)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Ticket térmico X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Reporte X/i }));
     expect(await screen.findByText("CORTE X (CONTROL)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
 
