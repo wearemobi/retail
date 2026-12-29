@@ -137,6 +137,9 @@ export default function ReturnDialog({
   const [receiptWidth, setReceiptWidth] = useState<ThermalPaperWidth>("80mm");
 
   const requiresFullInvalidation = isDte01(sale);
+  const isPendingDte =
+    (sale?.dte_status ?? "").toUpperCase() === "PENDING" ||
+    (sale?.document_type ?? "").toUpperCase() === "NONE";
   const selectedLines = useMemo(() => lines.filter((l) => l.returnQuantity > 0), [lines]);
   const returnSubtotal = useMemo(
     () => selectedLines.reduce((sum, l) => sum + Math.round((l.returnQuantity * l.unitPrice) / 10000), 0),
@@ -217,10 +220,11 @@ export default function ReturnDialog({
     selectedLines.length > 0 &&
     reason.length > 0 &&
     !needsCashShift &&
+    !isPendingDte &&
     !submitting;
 
   async function handleSubmit() {
-    if (!sale?.order_id || !canSubmit) return;
+    if (!sale?.order_id || !canSubmit || isPendingDte) return;
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -360,13 +364,15 @@ export default function ReturnDialog({
 
           {step === "configure" && sale && (() => {
             const header = formatSaleHeader(sale);
-            const hasAlerts = requiresFullInvalidation || needsCashShift || Boolean(submitError);
+            const hasAlerts =
+              requiresFullInvalidation || isPendingDte || needsCashShift || Boolean(submitError);
             return (
             <div className="space-y-4">
               <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{header.title}</span>
-                  <Badge variant="outline">{sale.document_type === "03" ? "CCF 03" : sale.document_type === "01" ? "CF 01" : sale.document_type || "DTE"}</Badge>
+                  <Badge variant="outline">{sale.document_type === "03" ? "CCF 03" : sale.document_type === "01" ? "CF 01" : sale.document_type === "NONE" ? "Sin DTE" : sale.document_type || "DTE"}</Badge>
+                  {isPendingDte && <Badge variant="amber">Pendiente DTE</Badge>}
                   {header.subtitle && (
                     <span className="text-xs text-muted-foreground break-all">{header.subtitle}</span>
                   )}
@@ -385,6 +391,16 @@ export default function ReturnDialog({
                       <AlertTitle>Invalidación total requerida (DTE 01)</AlertTitle>
                       <AlertDescription>
                         Para Consumidor Final (DTE 01) el flujo fiscal aplica invalidación total. Se preseleccionaron todas las unidades retornables.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {isPendingDte && (
+                    <Alert variant="warning">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                      <AlertTitle>Devolución bloqueada: Pendiente de DTE</AlertTitle>
+                      <AlertDescription>
+                        Esta venta está pendiente de DTE. Emite o consolida el DTE desde Facturación antes de procesar una devolución.
                       </AlertDescription>
                     </Alert>
                   )}

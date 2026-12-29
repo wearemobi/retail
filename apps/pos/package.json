@@ -17,7 +17,7 @@
   "dependencies": {
     "@wearemobi/api": "^0.1.0",
     "@wearemobi/money": "^0.1.0",
-    "@wearemobi/pay": "^0.3.0",
+    "@wearemobi/pay": "^0.3.2",
     "@wearemobi/satellite": "^0.2.0",
     "@wearemobi/ui": "^0.2.0",
     "lucide-react": "^1.75.0",

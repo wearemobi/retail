@@ -225,7 +225,7 @@ export type OrderDetailResponse = OrderDetailPayload;
 export type OrderItem = NonNullable<OrderDetailPayload["items"]>[number];
 
 export interface OrderCheckoutRequest {
-  document_type: "01" | "03";
+  document_type: "01" | "03" | "NONE";
   emission_point?: string;
   payments?: Array<{
     payment_method: "CASH" | "CREDIT_CARD" | "DEBIT_CARD" | "TRANSFER";
@@ -338,6 +338,7 @@ export interface TenantFiscalProfile {
   nrc?: string;
   address?: string;
   ambiente?: "00" | "01";
+  allowDeferredDte: boolean;
 }
 
 let cachedFiscalProfile: TenantFiscalProfile | null = null;
@@ -399,6 +400,7 @@ export async function fetchTenantFiscalProfile(): Promise<TenantFiscalProfile | 
       extractFiscalString(record, "address_complement", "address") ??
       extractFiscalString(meta, "complemento", "direccion", "address"),
     ambiente,
+    allowDeferredDte: meta.allow_deferred_dte === true,
   };
   cachedFiscalProfile = profile;
   cachedFiscalProfileTenant = tenantId;
@@ -1050,6 +1052,7 @@ export interface SaleLookupResponse {
   display_id?: string;
   folio?: string;
   document_type?: string;
+  dte_status?: string;
   emission_point?: string;
   customer_name?: string;
   customer_tax_id?: string;

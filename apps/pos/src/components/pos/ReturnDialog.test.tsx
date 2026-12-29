@@ -310,4 +310,49 @@ describe("ReturnDialog (SPEC-WRTL21)", () => {
 
     fetchSpy.mockRestore();
   });
+
+  it("bloquea devoluciones de ventas con dte_status PENDING", async () => {
+    vi.mocked(lookupSaleForReturn).mockResolvedValue({
+      ...sale03,
+      dte_status: "PENDING",
+    } as never);
+
+    render(<ReturnDialog open onClose={vi.fn()} onCompleted={vi.fn()} currentShiftOpen isOnline />);
+
+    fireEvent.change(screen.getByLabelText(/Folio/i), { target: { value: "105" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+
+    expect(await screen.findByText("Pendiente DTE")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Esta venta está pendiente de DTE. Emite o consolida el DTE desde Facturación antes de procesar una devolución.",
+      ),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: /Confirmar devolución/i });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(submitPosReturn).not.toHaveBeenCalled();
+  });
+
+  it("bloquea devoluciones de ventas con document_type NONE", async () => {
+    vi.mocked(lookupSaleForReturn).mockResolvedValue({
+      ...sale03,
+      document_type: "NONE",
+      fiscal_document: undefined,
+    } as never);
+
+    render(<ReturnDialog open onClose={vi.fn()} onCompleted={vi.fn()} currentShiftOpen isOnline />);
+
+    fireEvent.change(screen.getByLabelText(/Folio/i), { target: { value: "107" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+
+    expect(await screen.findByText("Pendiente DTE")).toBeInTheDocument();
+    expect(screen.getByText("Sin DTE")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Esta venta está pendiente de DTE. Emite o consolida el DTE desde Facturación antes de procesar una devolución.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Confirmar devolución/i })).toBeDisabled();
+  });
 });
