@@ -15,11 +15,39 @@ const shiftApi = vi.hoisted(() => ({
   openShift: vi.fn(),
   recordShiftMovement: vi.fn(),
   closeShift: vi.fn(),
+  finishShift: vi.fn(),
+  amendShiftCount: vi.fn(),
+  fetchPendingFinishedShift: vi.fn(),
+  getPendingZ: vi.fn(),
+  closeZ: vi.fn(),
+  getZClosure: vi.fn(),
   getShiftSettings: vi.fn(),
+  upsertShiftSettings: vi.fn(),
   getCurrentShiftByPoint: vi.fn(),
   handoffShift: vi.fn(),
   fetchCashiers: vi.fn(),
 }));
+
+const emptyPendingZ = {
+  emission_point: "M001",
+  can_close: false,
+  open_shift_count: 0,
+  finished_shift_count: 0,
+  open_shifts: [],
+  operators: [],
+  totals: {
+    opening_cash: 0,
+    cash_sales: 0,
+    card_sales: 0,
+    transfer_sales: 0,
+    total_sales: 0,
+    cash_in: 0,
+    cash_out: 0,
+    expected_cash: 0,
+    counted_cash: 0,
+    difference_cash: 0,
+  },
+};
 
 const authState = vi.hoisted(() => ({
   roles: ["MANAGER"] as string[],
@@ -102,7 +130,16 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     shiftApi.openShift.mockReset();
     shiftApi.recordShiftMovement.mockReset();
     shiftApi.closeShift.mockReset();
+    shiftApi.finishShift.mockReset();
+    shiftApi.amendShiftCount.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(null);
+    shiftApi.getPendingZ.mockReset();
+    shiftApi.getPendingZ.mockResolvedValue(emptyPendingZ);
+    shiftApi.closeZ.mockReset();
+    shiftApi.getZClosure.mockReset();
     shiftApi.getShiftSettings.mockReset();
+    shiftApi.upsertShiftSettings.mockReset();
     shiftApi.getShiftSettings.mockResolvedValue({
       tenant_id: "t1",
       emission_point: "M001",
@@ -167,109 +204,141 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
     );
   });
 
-  it("closes shift Z and shows difference", async () => {
+  it("finishes shift (Corte X) and shows FINISHED panel with difference", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
-    shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000, expected_cash: 160000, z_folio: 21 },
-      report: { shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000, expected_cash: 160000 }, movements: [] },
+    shiftApi.finishShift.mockResolvedValue({
+      shift: {
+        ...openShift,
+        status: "FINISHED",
+        counted_cash: 155000,
+        difference_cash: -5000,
+        difference_reason: "faltante de cambio",
+        expected_cash: 160000,
+        finished_at: "2026-12-29T18:00:00Z",
+      },
+      report: {
+        shift: {
+          ...openShift,
+          status: "FINISHED",
+          counted_cash: 155000,
+          difference_cash: -5000,
+          difference_reason: "faltante de cambio",
+          expected_cash: 160000,
+        },
+        movements: [],
+      },
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.50" } });
-    fireEvent.change(screen.getByLabelText(/Motivo de diferencia/i), { target: { value: "faltante de cambio" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.50" },
+    });
+    fireEvent.change(within(finishSection).getByLabelText(/Motivo de diferencia/i), {
+      target: { value: "faltante de cambio" },
+    });
+    fireEvent.click(within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }));
 
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
-    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", {
+    await waitFor(() => expect(shiftApi.finishShift).toHaveBeenCalled());
+    expect(shiftApi.finishShift).toHaveBeenCalledWith("shift-1", {
       counted_cash: 155000,
       difference_reason: "faltante de cambio",
+      notes: undefined,
     });
-    expect(await screen.findByText(/Faltante/i)).toBeInTheDocument();
-    expect(screen.getByText("Z-000021")).toBeInTheDocument();
+    const finishedPanel = await screen.findByTestId("shift-finished-panel");
+    expect(within(finishedPanel).getByText("Faltante")).toBeInTheDocument();
+    expect(within(finishedPanel).getByText(/COMPROBANTE DE CONTEO/i)).toBeInTheDocument();
   });
 
-  it("hides the Z close action from CASHIER and shows it to MANAGER (SPEC-WRTL23)", async () => {
+  it("hides consolidated Z closure from CASHIER and shows it to MANAGER (SPEC-WRTL23 / WRTL29)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
 
     authState.roles = ["CASHIER"];
     const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
     expect(screen.getByRole("button", { name: /Caja chica y Movimientos/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Cierre Definitivo Z/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Cerrar turno \(Z\)/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cierre Z \(supervisor\)/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    expect(await screen.findByRole("button", { name: /Finalizar turno \(Corte X\)/i })).toBeInTheDocument();
     unmount();
 
     authState.roles = ["MANAGER"];
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
-    expect(await screen.findByRole("button", { name: /Cierre Definitivo Z/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Cierre Z \(supervisor\)/i })).toBeInTheDocument();
   });
 
-  it("requires a difference reason of at least 4 characters before closing (SPEC-WRTL23)", async () => {
+  it("requires a difference reason of at least 4 characters before finishing (SPEC-WRTL23)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
-    shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 155000, difference_cash: -5000 },
-      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
-    });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.50" } });
-    const reason = await screen.findByLabelText(/Motivo de diferencia/i);
-    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.50" },
+    });
+    const reason = await within(finishSection).findByLabelText(/Motivo de diferencia/i);
+    const finishButton = within(finishSection).getByRole("button", {
+      name: /Finalizar turno \(Corte X\)/i,
+    });
     expect(reason).toHaveAttribute("aria-invalid", "true");
-    expect(closeButton).toBeDisabled();
+    expect(finishButton).toBeDisabled();
 
     fireEvent.change(reason, { target: { value: "abc" } });
-    expect(closeButton).toBeDisabled();
+    expect(finishButton).toBeDisabled();
 
     fireEvent.change(reason, { target: { value: "faltante" } });
     expect(reason).toHaveAttribute("aria-invalid", "false");
-    expect(closeButton).toBeEnabled();
+    expect(finishButton).toBeEnabled();
   });
 
-  it("closes a balanced shift without asking for a reason (SPEC-WRTL23)", async () => {
+  it("finishes a balanced shift without asking for a reason (SPEC-WRTL23)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
-    shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 160000, difference_cash: 0 },
-      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    shiftApi.finishShift.mockResolvedValue({
+      shift: { ...openShift, status: "FINISHED", counted_cash: 160000, difference_cash: 0 },
+      report: { shift: { ...openShift, status: "FINISHED", counted_cash: 160000, difference_cash: 0 }, movements: [] },
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.00" } });
-    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "16.00" },
+    });
+    expect(within(finishSection).queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
+    fireEvent.click(within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }));
 
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
-    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", {
+    await waitFor(() => expect(shiftApi.finishShift).toHaveBeenCalled());
+    expect(shiftApi.finishShift).toHaveBeenCalledWith("shift-1", {
       counted_cash: 160000,
       difference_reason: undefined,
+      notes: undefined,
     });
   });
 
-  it("shows an actionable message when the backend rejects the close with 403 (SPEC-WRTL23)", async () => {
+  it("shows an actionable message when the backend rejects finishShift with 403 (SPEC-WRTL23)", async () => {
     shiftApi.fetchCurrentShift.mockResolvedValue(openShift);
-    shiftApi.closeShift.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+    shiftApi.finishShift.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.00" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "16.00" },
+    });
+    fireEvent.click(within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }));
 
-    expect(await screen.findByText(/Solo un gerente o administrador puede cerrar el turno/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Solo el operador titular puede finalizar su turno/i),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/^Forbidden$/)).not.toBeInTheDocument();
   });
 
@@ -327,7 +396,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
   });
 
   // Regression: wearemobi/retail#57 (TC-FIN-016)
-  it("closes a sub-cent difference without a reason and shows $0.00 (SPEC-WRTL24)", async () => {
+  it("finishes a sub-cent difference without a reason and shows $0.00 (SPEC-WRTL24)", async () => {
     const expectedShift = { ...openShift, expected_cash: 156565 };
     shiftApi.fetchCurrentShift.mockResolvedValue(expectedShift);
     shiftApi.fetchShiftReport.mockResolvedValue({
@@ -335,36 +404,61 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
       movements: [],
       movement_count: 0,
     });
-    shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: 35, expected_cash: 156565 },
-      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    shiftApi.finishShift.mockResolvedValue({
+      shift: {
+        ...openShift,
+        status: "FINISHED",
+        counted_cash: 156600,
+        difference_cash: 35,
+        expected_cash: 156565,
+      },
+      report: {
+        shift: {
+          ...openShift,
+          status: "FINISHED",
+          counted_cash: 156600,
+          difference_cash: 35,
+          expected_cash: 156565,
+        },
+        movements: [],
+      },
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.00" } });
-    expect(screen.queryByText(/Residuo sub-centavo/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Motivo de diferencia/i)).toBeInTheDocument();
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.00" },
+    });
+    expect(within(finishSection).queryByText(/Residuo sub-centavo/i)).not.toBeInTheDocument();
+    expect(within(finishSection).getByLabelText(/Motivo de diferencia/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.66" },
+    });
 
-    expect(screen.queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.00");
-    expect(screen.getByText(/Residuo sub-centavo/i)).toBeInTheDocument();
-    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
-    expect(closeButton).toBeEnabled();
+    expect(within(finishSection).queryByLabelText(/Motivo de diferencia/i)).not.toBeInTheDocument();
+    expect(within(finishSection).getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.00");
+    expect(within(finishSection).getByText(/Residuo sub-centavo/i)).toBeInTheDocument();
+    const finishButton = within(finishSection).getByRole("button", {
+      name: /Finalizar turno \(Corte X\)/i,
+    });
+    expect(finishButton).toBeEnabled();
 
-    fireEvent.click(closeButton);
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
-    expect(shiftApi.closeShift).toHaveBeenCalledWith("shift-1", { counted_cash: 156600, difference_reason: undefined });
+    fireEvent.click(finishButton);
+    await waitFor(() => expect(shiftApi.finishShift).toHaveBeenCalled());
+    expect(shiftApi.finishShift).toHaveBeenCalledWith("shift-1", {
+      counted_cash: 156600,
+      difference_reason: undefined,
+      notes: undefined,
+    });
     expect(await screen.findByText("Cuadrado")).toBeInTheDocument();
   });
 
   // Regression: wearemobi/retail#57 (TC-FIN-016)
-  it("shows Cuadrado and $0.00 in post-close summary for negative sub-cent residue (SPEC-WRTL24)", async () => {
+  it("shows Cuadrado and $0.00 in post-finish summary for negative sub-cent residue (SPEC-WRTL24)", async () => {
     const expectedShift = { ...openShift, expected_cash: 156604 };
     shiftApi.fetchCurrentShift.mockResolvedValue(expectedShift);
     shiftApi.fetchShiftReport.mockResolvedValue({
@@ -372,23 +466,41 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
       movements: [],
       movement_count: 0,
     });
-    shiftApi.closeShift.mockResolvedValue({
-      shift: { ...openShift, status: "CLOSED", counted_cash: 156600, difference_cash: -4, expected_cash: 156604 },
-      report: { shift: { ...openShift, status: "CLOSED" }, movements: [] },
+    shiftApi.finishShift.mockResolvedValue({
+      shift: {
+        ...openShift,
+        status: "FINISHED",
+        counted_cash: 156600,
+        difference_cash: -4,
+        expected_cash: 156604,
+      },
+      report: {
+        shift: {
+          ...openShift,
+          status: "FINISHED",
+          counted_cash: 156600,
+          difference_cash: -4,
+          expected_cash: 156604,
+        },
+        movements: [],
+      },
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.66" },
+    });
+    fireEvent.click(within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }));
 
-    expect(await screen.findByText("Cuadrado")).toBeInTheDocument();
-    expect(screen.queryByText("Faltante")).not.toBeInTheDocument();
-    expect(screen.queryByText("-$0.00")).not.toBeInTheDocument();
-    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    const finishedPanel = await screen.findByTestId("shift-finished-panel");
+    expect(within(finishedPanel).getByText("Cuadrado")).toBeInTheDocument();
+    expect(within(finishedPanel).queryByText("Faltante")).not.toBeInTheDocument();
+    expect(finishedPanel.textContent).not.toContain("-$0.00");
+    expect(within(finishedPanel).getAllByText("$0.00").length).toBeGreaterThan(0);
   });
 
   it("requires a reason for a one-cent difference (SPEC-WRTL24)", async () => {
@@ -401,18 +513,22 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "16.01" } });
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "16.01" },
+    });
 
-    expect(screen.getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.01");
-    const reason = await screen.findByLabelText(/Motivo de diferencia/i);
-    const closeButton = screen.getByRole("button", { name: /Cerrar turno \(Z\)/i });
-    expect(closeButton).toBeDisabled();
+    expect(within(finishSection).getByText(/Diferencia:/).closest("p")).toHaveTextContent("$0.01");
+    const reason = await within(finishSection).findByLabelText(/Motivo de diferencia/i);
+    const finishButton = within(finishSection).getByRole("button", {
+      name: /Finalizar turno \(Corte X\)/i,
+    });
+    expect(finishButton).toBeDisabled();
 
     fireEvent.change(reason, { target: { value: "redondeo" } });
-    expect(closeButton).toBeEnabled();
+    expect(finishButton).toBeEnabled();
   });
 
   it("maps a backend difference-reason-required rejection to an actionable message (SPEC-WRTL24)", async () => {
@@ -422,7 +538,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
       movements: [],
       movement_count: 0,
     });
-    shiftApi.closeShift.mockRejectedValueOnce(
+    shiftApi.finishShift.mockRejectedValueOnce(
       Object.assign(new Error("Unprocessable Entity"), {
         status: 422,
         type: "https://wearemobi.com/errors/difference-reason-required",
@@ -431,14 +547,18 @@ describe("ShiftDrawerDialog (SPEC-WRTL4)", () => {
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
+    fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
+    const finishSection = await screen.findByTestId("finish-shift-section");
 
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
+    fireEvent.change(within(finishSection).getByLabelText(/Efectivo contado/i), {
+      target: { value: "15.66" },
+    });
+    fireEvent.click(within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }));
 
     expect(await screen.findByText(/Indica el motivo de la diferencia/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i })).toBeInTheDocument();
+    expect(
+      within(finishSection).getByRole("button", { name: /Finalizar turno \(Corte X\)/i }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -479,6 +599,14 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     shiftApi.fetchTenantFiscalProfile.mockReset();
     shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
     shiftApi.closeShift.mockReset();
+    shiftApi.finishShift.mockReset();
+    shiftApi.amendShiftCount.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(null);
+    shiftApi.getPendingZ.mockReset();
+    shiftApi.getPendingZ.mockResolvedValue(emptyPendingZ);
+    shiftApi.closeZ.mockReset();
+    shiftApi.getZClosure.mockReset();
     shiftApi.getShiftSettings.mockReset();
     shiftApi.getShiftSettings.mockResolvedValue({
       tenant_id: "t1",
@@ -563,6 +691,7 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     fireEvent.change(screen.getByLabelText(/Conteo de control \(USD\)/i), { target: { value: "15.00" } });
     expect(screen.getByText(/Diferencia local:/i)).toBeInTheDocument();
     expect(screen.getByText("-$1.00")).toBeInTheDocument();
+    expect(shiftApi.finishShift).not.toHaveBeenCalled();
     expect(shiftApi.closeShift).not.toHaveBeenCalled();
     expect(screen.getByText("Abierto")).toBeInTheDocument();
   });
@@ -583,11 +712,11 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     authState.roles = ["CASHIER"];
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
     await screen.findByText(/Desglose por tipo/i);
-    expect(screen.queryByRole("button", { name: /Cierre Definitivo Z/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cierre Z \(supervisor\)/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Conteo de caja/i }));
     expect(await screen.findByText(/Ruta con supervisor/i)).toBeInTheDocument();
     expect(screen.getByText(/Corte X de entrega/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Cerrar turno \(Z\)/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ejecutar Cierre Z/i })).not.toBeInTheDocument();
   });
 
   it("prints the X ticket with control legend, signatures and width selector (SPEC-WRTL25)", async () => {
@@ -620,82 +749,142 @@ describe("ShiftDrawerDialog (SPEC-WRTL25)", () => {
     expect(width80).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("prints the Z ticket with definitive legend, folio and width selector (SPEC-WRTL25)", async () => {
-    shiftApi.fetchCurrentShift.mockResolvedValue(enrichedShift);
-    shiftApi.fetchShiftReport.mockResolvedValue(enrichedReport);
-    shiftApi.closeShift.mockResolvedValue({
-      shift: {
-        ...enrichedShift,
-        status: "CLOSED",
+  it("prints the consolidated Z ticket with folio, breakdown and width selector (SPEC-WRTL25 / WRTL29)", async () => {
+    const finishedShift = {
+      ...enrichedShift,
+      status: "FINISHED" as const,
+      counted_cash: 384000,
+      difference_cash: -5000,
+      difference_reason: "faltante de cambio",
+      finished_at: "2026-12-18T15:05:00Z",
+    };
+    const pendingZReport = {
+      emission_point: "M001",
+      can_close: true,
+      open_shift_count: 0,
+      finished_shift_count: 1,
+      open_shifts: [],
+      operators: [
+        {
+          operator_id: "op1",
+          operator_name: "Alice",
+          shift_id: "shift-1",
+          report: { ...enrichedReport, shift: finishedShift },
+        },
+      ],
+      totals: {
+        opening_cash: 100000,
+        cash_sales: 324000,
+        card_sales: 189000,
+        transfer_sales: 41000,
+        total_sales: 554000,
+        cash_in: 20000,
+        cash_out: 5000,
+        expected_cash: 389000,
         counted_cash: 384000,
         difference_cash: -5000,
-        difference_reason: "faltante de cambio",
+      },
+    };
+    shiftApi.fetchCurrentShift.mockResolvedValue(null);
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(finishedShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ ...enrichedReport, shift: finishedShift });
+    shiftApi.getPendingZ.mockResolvedValue(pendingZReport);
+    shiftApi.closeZ.mockResolvedValue({
+      closure: {
+        id: "z-21",
+        emission_point: "M001",
         z_folio: 21,
+        closed_by_user_id: "mgr-1",
         closed_at: "2026-12-18T15:10:00Z",
+        shift_count: 1,
+        totals: pendingZReport.totals,
       },
-      report: {
-        ...enrichedReport,
-        shift: { ...enrichedShift, status: "CLOSED", z_folio: 21 },
-        generated_at: "2026-12-18T15:10:00Z",
-      },
+      operators: pendingZReport.operators,
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
-    await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "38.40" } });
-    fireEvent.change(screen.getByLabelText(/Motivo de diferencia/i), { target: { value: "faltante de cambio" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+    await screen.findByTestId("shift-finished-panel");
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    await screen.findByTestId("z-pending-view");
+    fireEvent.click(screen.getByRole("button", { name: /Ejecutar Cierre Z/i }));
+    await waitFor(() => expect(shiftApi.closeZ).toHaveBeenCalled());
 
-    fireEvent.click(await screen.findByRole("button", { name: /Ver ticket Z/i }));
-    expect(await screen.findByText("CIERRE Z (DEFINITIVO)")).toBeInTheDocument();
-    expect(screen.getByText("CIERRE DEFINITIVO")).toBeInTheDocument();
-    expect(screen.getAllByText(/Folio Z: Z-000021/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("Venta efectivo x2")).toBeInTheDocument();
+    const closureView = await screen.findByTestId("z-closure-view");
+    expect(within(closureView).getAllByText("CIERRE Z CONSOLIDADO").length).toBeGreaterThan(0);
+    expect(within(closureView).getAllByText(/Folio Z: Z-000021/i).length).toBeGreaterThan(0);
+    expect(within(closureView).getAllByText("Venta efectivo x2").length).toBeGreaterThan(0);
 
-    const width58 = screen.getByRole("button", { name: "58mm" });
+    const width58 = within(closureView).getByRole("button", { name: "58mm" });
     fireEvent.click(width58);
     expect(width58).toHaveAttribute("aria-pressed", "true");
 
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir Corte Z/i }));
+    fireEvent.click(within(closureView).getByRole("button", { name: /Imprimir Cierre Z/i }));
     expect(printSpy).toHaveBeenCalledTimes(1);
     printSpy.mockRestore();
   });
 
-  it("rounds negative sub-cent Z difference to $0.00 in printed Z ticket (never -$0.00)", async () => {
-    const subCentShift = { ...enrichedShift, expected_cash: 156604 };
-    shiftApi.fetchCurrentShift.mockResolvedValue(subCentShift);
-    shiftApi.fetchShiftReport.mockResolvedValue({ ...enrichedReport, shift: subCentShift });
-    shiftApi.closeShift.mockResolvedValue({
-      shift: {
-        ...subCentShift,
-        status: "CLOSED",
+  it("rounds negative sub-cent Z difference to $0.00 in printed consolidated Z ticket (never -$0.00)", async () => {
+    const subCentShift = {
+      ...enrichedShift,
+      status: "FINISHED" as const,
+      expected_cash: 156604,
+      counted_cash: 156600,
+      difference_cash: -4,
+    };
+    const pendingZReport = {
+      emission_point: "M001",
+      can_close: true,
+      open_shift_count: 0,
+      finished_shift_count: 1,
+      open_shifts: [],
+      operators: [
+        {
+          operator_id: "op1",
+          operator_name: "Alice",
+          shift_id: "shift-1",
+          report: { ...enrichedReport, shift: subCentShift },
+        },
+      ],
+      totals: {
+        opening_cash: 100000,
+        cash_sales: 56604,
+        card_sales: 0,
+        transfer_sales: 0,
+        total_sales: 56604,
+        cash_in: 0,
+        cash_out: 0,
+        expected_cash: 156604,
         counted_cash: 156600,
         difference_cash: -4,
+      },
+    };
+    shiftApi.fetchCurrentShift.mockResolvedValue(null);
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(subCentShift);
+    shiftApi.fetchShiftReport.mockResolvedValue({ ...enrichedReport, shift: subCentShift });
+    shiftApi.getPendingZ.mockResolvedValue(pendingZReport);
+    shiftApi.closeZ.mockResolvedValue({
+      closure: {
+        id: "z-22",
+        emission_point: "M001",
         z_folio: 22,
+        closed_by_user_id: "mgr-1",
         closed_at: "2026-12-18T15:15:00Z",
+        shift_count: 1,
+        totals: pendingZReport.totals,
       },
-      report: {
-        ...enrichedReport,
-        shift: { ...subCentShift, status: "CLOSED", counted_cash: 156600, difference_cash: -4, z_folio: 22 },
-        generated_at: "2026-12-18T15:15:00Z",
-      },
+      operators: pendingZReport.operators,
     });
 
     render(<ShiftDrawerDialog open onClose={vi.fn()} />);
-    await screen.findByText(/Desglose por tipo/i);
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i });
-    fireEvent.change(screen.getByLabelText(/Efectivo contado/i), { target: { value: "15.66" } });
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar turno \(Z\)/i }));
-    await waitFor(() => expect(shiftApi.closeShift).toHaveBeenCalled());
+    await screen.findByTestId("shift-finished-panel");
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    await screen.findByTestId("z-pending-view");
+    fireEvent.click(screen.getByRole("button", { name: /Ejecutar Cierre Z/i }));
+    await waitFor(() => expect(shiftApi.closeZ).toHaveBeenCalled());
 
-    fireEvent.click(await screen.findByRole("button", { name: /Ver ticket Z/i }));
-    const article = await screen.findByText("CIERRE Z (DEFINITIVO)");
-    const ticket = article.closest("article");
+    const closureView = await screen.findByTestId("z-closure-view");
+    const ticket = closureView.querySelector("article");
     expect(ticket?.textContent).toContain("Diferencia");
     expect(ticket?.textContent).toContain("$0.00");
     expect(ticket?.textContent).not.toContain("-$0.00");
@@ -739,6 +928,14 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     shiftApi.fetchShiftReport.mockReset();
     shiftApi.fetchTenantFiscalProfile.mockReset();
     shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
+    shiftApi.finishShift.mockReset();
+    shiftApi.amendShiftCount.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(null);
+    shiftApi.getPendingZ.mockReset();
+    shiftApi.getPendingZ.mockResolvedValue(emptyPendingZ);
+    shiftApi.closeZ.mockReset();
+    shiftApi.getZClosure.mockReset();
     shiftApi.getShiftSettings.mockReset();
     shiftApi.getShiftSettings.mockResolvedValue({
       tenant_id: "t1",
@@ -918,12 +1115,311 @@ describe("ShiftDrawerDialog (SPEC-WRTL26)", () => {
     expect(await screen.findByText("CORTE X (CONTROL)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Volver/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Cierre Definitivo Z/i }));
-    expect(await screen.findByRole("button", { name: /Cerrar turno \(Z\)/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    expect(await screen.findByTestId("z-pending-view")).toBeInTheDocument();
 
     rerender(<ShiftDrawerDialog open={false} onClose={vi.fn()} />);
     rerender(<ShiftDrawerDialog open onClose={vi.fn()} />);
     expect(await screen.findByText("Desglose por tipo")).toBeInTheDocument();
+  });
+});
+
+describe("ShiftDrawerDialog (SPEC-WRTL29)", () => {
+  const finishedShift = {
+    ...openShift,
+    id: "shift-fin-1",
+    status: "FINISHED" as const,
+    operator_id: "op1",
+    operator_name: "Alice",
+    emission_point: "M001",
+    counted_cash: 155000,
+    difference_cash: -5000,
+    difference_reason: "faltante de cambio",
+    finished_at: "2026-12-29T16:00:00Z",
+  };
+
+  beforeEach(() => {
+    authState.roles = ["MANAGER"];
+    authState.logout.mockReset();
+    shiftApi.fetchCurrentShift.mockReset();
+    shiftApi.fetchCurrentShift.mockResolvedValue(null);
+    shiftApi.fetchShiftReport.mockReset();
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: finishedShift, movements: [], movement_count: 0 });
+    shiftApi.fetchTenantFiscalProfile.mockReset();
+    shiftApi.fetchTenantFiscalProfile.mockResolvedValue(null);
+    shiftApi.openShift.mockReset();
+    shiftApi.recordShiftMovement.mockReset();
+    shiftApi.closeShift.mockReset();
+    shiftApi.finishShift.mockReset();
+    shiftApi.amendShiftCount.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockReset();
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(null);
+    shiftApi.getPendingZ.mockReset();
+    shiftApi.getPendingZ.mockResolvedValue(emptyPendingZ);
+    shiftApi.closeZ.mockReset();
+    shiftApi.getZClosure.mockReset();
+    shiftApi.getShiftSettings.mockReset();
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+      strategy: "PARALLEL_FLEX",
+      block_next_operator_while_finished: false,
+      allow_same_operator_reopen_before_z: false,
+      allow_supervisor_finish_open: true,
+      allow_admin_amend_count: true,
+    });
+    shiftApi.upsertShiftSettings.mockReset();
+    shiftApi.getCurrentShiftByPoint.mockReset();
+    shiftApi.getCurrentShiftByPoint.mockResolvedValue(null);
+    shiftApi.handoffShift.mockReset();
+    shiftApi.fetchCashiers.mockReset();
+    shiftApi.fetchCashiers.mockResolvedValue([]);
+  });
+  afterEach(() => cleanup());
+
+  it("loads FINISHED panel via fetchPendingFinishedShift and honors allow_same_operator_reopen_before_z policy", async () => {
+    shiftApi.fetchPendingFinishedShift.mockResolvedValue(finishedShift);
+
+    const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    const panel = await screen.findByTestId("shift-finished-panel");
+    expect(within(panel).getByText("Turno finalizado")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /Abrir nuevo turno/i })).not.toBeInTheDocument();
+    unmount();
+
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+      strategy: "PARALLEL_FLEX",
+      block_next_operator_while_finished: false,
+      allow_same_operator_reopen_before_z: true,
+      allow_supervisor_finish_open: true,
+      allow_admin_amend_count: true,
+    });
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    const reopenPanel = await screen.findByTestId("shift-finished-panel");
+    expect(within(reopenPanel).getByRole("button", { name: /Abrir nuevo turno/i })).toBeInTheDocument();
+  });
+
+  it("allows supervisor to amend a FINISHED shift count pre-Z with audit trail and hides button when policy forbids it", async () => {
+    const initialPending = {
+      emission_point: "M001",
+      can_close: true,
+      open_shift_count: 0,
+      finished_shift_count: 1,
+      open_shifts: [],
+      operators: [
+        {
+          operator_id: "op1",
+          operator_name: "Alice",
+          shift_id: "shift-fin-1",
+          report: { shift: finishedShift, movements: [], movement_count: 0 },
+        },
+      ],
+      totals: {
+        opening_cash: 100000,
+        cash_sales: 50000,
+        card_sales: 0,
+        transfer_sales: 0,
+        total_sales: 50000,
+        cash_in: 20000,
+        cash_out: 10000,
+        expected_cash: 160000,
+        counted_cash: 155000,
+        difference_cash: -5000,
+      },
+    };
+    const amendedShift = {
+      ...finishedShift,
+      original_counted_cash: 155000,
+      counted_cash: 160000,
+      difference_cash: 0,
+      count_amended_by: "mgr-1",
+      count_amend_reason: "billete en bandeja",
+      count_amend_evidence_ref: "ACTA-2026-09",
+    };
+    const amendedPending = {
+      ...initialPending,
+      operators: [
+        {
+          operator_id: "op1",
+          operator_name: "Alice",
+          shift_id: "shift-fin-1",
+          report: { shift: amendedShift, movements: [], movement_count: 0 },
+        },
+      ],
+      totals: { ...initialPending.totals, counted_cash: 160000, difference_cash: 0 },
+    };
+
+    shiftApi.getPendingZ.mockResolvedValueOnce(initialPending).mockResolvedValueOnce(initialPending).mockResolvedValue(amendedPending);
+    shiftApi.amendShiftCount.mockResolvedValue({
+      shift: amendedShift,
+      report: { shift: amendedShift, movements: [], movement_count: 0 },
+    });
+
+    const { unmount } = render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByTestId("z-closure-access");
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    await screen.findByTestId("z-pending-view");
+
+    fireEvent.click(screen.getByRole("button", { name: /Corregir conteo/i }));
+    const amendForm = await screen.findByTestId("amend-count-form");
+    fireEvent.change(within(amendForm).getByLabelText(/Efectivo verificado \(USD\)/i), {
+      target: { value: "16.00" },
+    });
+    fireEvent.change(within(amendForm).getByLabelText(/Motivo del ajuste/i), {
+      target: { value: "billete en bandeja" },
+    });
+    fireEvent.change(within(amendForm).getByLabelText(/Ref\. comprobante \/ acta/i), {
+      target: { value: "ACTA-2026-09" },
+    });
+    fireEvent.click(within(amendForm).getByRole("button", { name: /Guardar ajuste/i }));
+
+    await waitFor(() => expect(shiftApi.amendShiftCount).toHaveBeenCalled());
+    expect(shiftApi.amendShiftCount).toHaveBeenCalledWith("shift-fin-1", {
+      counted_cash: 160000,
+      reason: "billete en bandeja",
+      evidence_ref: "ACTA-2026-09",
+    });
+    expect(await screen.findByTestId("z-count-receipt-banner")).toHaveTextContent(
+      /Conteo verificado — Alice/i,
+    );
+    expect(await screen.findByText("Arqueo ajustado")).toBeInTheDocument();
+    unmount();
+
+    // Policy disables amendment
+    shiftApi.getShiftSettings.mockResolvedValue({
+      tenant_id: "t1",
+      emission_point: "M001",
+      mode: "PARALLEL",
+      strategy: "CUSTOM",
+      block_next_operator_while_finished: false,
+      allow_same_operator_reopen_before_z: false,
+      allow_supervisor_finish_open: true,
+      allow_admin_amend_count: false,
+    });
+    shiftApi.getPendingZ.mockResolvedValue(initialPending);
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByTestId("z-closure-access");
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    await screen.findByTestId("z-pending-view");
+    expect(screen.queryByRole("button", { name: /Corregir conteo/i })).not.toBeInTheDocument();
+  });
+
+  it("blocks consolidated Z while open shifts remain, allows supervisor finish, and executes closeZ", async () => {
+    const blockedPending = {
+      emission_point: "M001",
+      can_close: false,
+      open_shift_count: 1,
+      finished_shift_count: 0,
+      open_shifts: [
+        {
+          shift_id: "shift-open-2",
+          operator_id: "op2",
+          operator_name: "Bob",
+          opened_at: "2026-12-29T08:00:00Z",
+        },
+      ],
+      operators: [],
+      totals: emptyPendingZ.totals,
+    };
+    const bobFinished = {
+      ...openShift,
+      id: "shift-open-2",
+      operator_id: "op2",
+      operator_name: "Bob",
+      status: "FINISHED" as const,
+      counted_cash: 160000,
+      difference_cash: 0,
+    };
+    const readyPending = {
+      emission_point: "M001",
+      can_close: true,
+      open_shift_count: 0,
+      finished_shift_count: 1,
+      open_shifts: [],
+      operators: [
+        {
+          operator_id: "op2",
+          operator_name: "Bob",
+          shift_id: "shift-open-2",
+          report: { shift: bobFinished, movements: [], movement_count: 0 },
+        },
+      ],
+      totals: {
+        opening_cash: 100000,
+        cash_sales: 50000,
+        card_sales: 0,
+        transfer_sales: 0,
+        total_sales: 50000,
+        cash_in: 20000,
+        cash_out: 10000,
+        expected_cash: 160000,
+        counted_cash: 160000,
+        difference_cash: 0,
+      },
+    };
+    shiftApi.getPendingZ
+      .mockResolvedValueOnce(blockedPending)
+      .mockResolvedValueOnce(blockedPending)
+      .mockResolvedValue(readyPending);
+    shiftApi.fetchShiftReport.mockResolvedValue({ shift: openShift, movements: [], movement_count: 0 });
+    shiftApi.finishShift.mockResolvedValue({
+      shift: bobFinished,
+      report: { shift: bobFinished, movements: [], movement_count: 0 },
+    });
+    shiftApi.closeZ.mockResolvedValue({
+      closure: {
+        id: "z-99",
+        emission_point: "M001",
+        z_folio: 99,
+        closed_by_user_id: "mgr-1",
+        closed_at: "2026-12-29T21:00:00Z",
+        shift_count: 1,
+        notes: "Cierre final",
+        totals: readyPending.totals,
+      },
+      operators: readyPending.operators,
+    });
+
+    render(<ShiftDrawerDialog open onClose={vi.fn()} />);
+    await screen.findByTestId("z-closure-access");
+    fireEvent.click(screen.getByRole("button", { name: /Cierre Z \(supervisor\)/i }));
+    await screen.findByTestId("z-pending-view");
+
+    expect(await screen.findByTestId("z-open-shifts-alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ejecutar Cierre Z/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar turno \(X\)/i }));
+    const supForm = await screen.findByTestId("supervisor-finish-form");
+    fireEvent.change(within(supForm).getByLabelText(/Efectivo contado \(USD\)/i), {
+      target: { value: "16.00" },
+    });
+    fireEvent.click(within(supForm).getByRole("button", { name: /Confirmar finalización \(X\)/i }));
+
+    await waitFor(() => expect(shiftApi.finishShift).toHaveBeenCalledWith("shift-open-2", {
+      counted_cash: 160000,
+      difference_reason: undefined,
+      notes: undefined,
+    }));
+
+    const closeZButton = await screen.findByRole("button", { name: /Ejecutar Cierre Z/i });
+    await waitFor(() => expect(closeZButton).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(/Notas del cierre/i), {
+      target: { value: "Cierre final" },
+    });
+    fireEvent.click(closeZButton);
+
+    await waitFor(() =>
+      expect(shiftApi.closeZ).toHaveBeenCalledWith({
+        emission_point: "M001",
+        business_id: "b1",
+        notes: "Cierre final",
+      }),
+    );
+    const closureView = await screen.findByTestId("z-closure-view");
+    expect(within(closureView).getByText("Z-000099")).toBeInTheDocument();
   });
 });
 
