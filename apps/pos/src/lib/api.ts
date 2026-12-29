@@ -6,11 +6,15 @@ import {
   syncUrlEmissionPoint,
 } from "@wearemobi/satellite";
 import type {
+  AmendShiftCountInput,
   CashShift,
   CashShiftMovement,
   CashShiftReport,
   CashShiftSettings,
   CloseShiftInput,
+  CloseZInput,
+  FinishShiftInput,
+  FinishShiftResult,
   HandoffShiftInput,
   HandoffShiftResult,
   OpenShiftInput,
@@ -18,20 +22,35 @@ import type {
   ShiftApiAdapter,
   ShiftMode,
   TenantEmissionPointOption,
+  ZClosureReport,
+  ZPendingReport,
 } from "@wearemobi/pay/shift";
 
 export type {
+  AmendShiftCountInput,
   CashShift,
   CashShiftMovement,
   CashShiftReport,
   CashShiftSettings,
+  CloseZInput,
+  FinishShiftInput,
+  FinishShiftResult,
   HandoffShiftInput,
   HandoffShiftResult,
   ShiftMode,
   ShiftMovementSummary,
   ShiftMovementType,
+  ShiftPolicy,
+  ShiftPolicyPreset,
+  ShiftSettings,
   ShiftStatus,
   TenantEmissionPointOption,
+  ZClosure,
+  ZClosureReport,
+  ZClosureTotals,
+  ZOpenShiftSummary,
+  ZOperatorReport,
+  ZPendingReport,
 } from "@wearemobi/pay/shift";
 
 import { storedBusinessId, useAuthStore } from "../store/auth";
@@ -938,6 +957,80 @@ export async function closeShift(
   );
 }
 
+// --- SPEC-WRTL29: operator X finish, audited pre-Z count amend, consolidated Z (SPEC-W290 v1.1.0) ---
+export async function finishShift(
+  shiftId: string,
+  input: FinishShiftInput,
+): Promise<FinishShiftResult> {
+  return shiftFetch<FinishShiftResult>(
+    `/v1/shifts/${encodeURIComponent(shiftId)}/finish`,
+    { method: "POST", body: JSON.stringify(input) },
+    "No se pudo finalizar el turno.",
+  );
+}
+
+export async function amendShiftCount(
+  shiftId: string,
+  input: AmendShiftCountInput,
+): Promise<FinishShiftResult> {
+  return shiftFetch<FinishShiftResult>(
+    `/v1/shifts/${encodeURIComponent(shiftId)}/amend-count`,
+    { method: "POST", body: JSON.stringify(input) },
+    "No se pudo corregir el conteo del turno.",
+  );
+}
+
+export async function fetchPendingFinishedShift(
+  operatorId: string,
+  emissionPoint = getCurrentEmissionPoint(),
+): Promise<CashShift | null> {
+  const qs = new URLSearchParams({
+    status: "FINISHED",
+    operator_id: operatorId,
+    emission_point: emissionPoint,
+    limit: "10",
+  });
+  const data = await shiftFetch<{ items?: CashShift[] } | CashShift[]>(
+    `/v1/shifts?${qs.toString()}`,
+    {},
+    "No se pudo consultar los turnos finalizados pendientes.",
+  );
+  const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  return items.find((item) => item?.status === "FINISHED") ?? null;
+}
+
+export async function getPendingZ(
+  emissionPoint = getCurrentEmissionPoint(),
+  businessId?: string,
+): Promise<ZPendingReport> {
+  const qs = new URLSearchParams({ emission_point: emissionPoint });
+  const trimmedBusinessId = (businessId ?? "").trim();
+  if (trimmedBusinessId) {
+    qs.set("business_id", trimmedBusinessId);
+  }
+  return shiftFetch<ZPendingReport>(
+    `/v1/shifts/z-pending?${qs.toString()}`,
+    {},
+    "No se pudo consultar el estado del Cierre Z.",
+  );
+}
+
+export async function closeZ(input: CloseZInput): Promise<ZClosureReport> {
+  return shiftFetch<ZClosureReport>(
+    "/v1/shifts/z-close",
+    { method: "POST", body: JSON.stringify(input) },
+    "No se pudo ejecutar el Cierre Z.",
+  );
+}
+
+export async function getZClosure(id: string): Promise<ZClosureReport> {
+  return shiftFetch<ZClosureReport>(
+    `/v1/shifts/z-closures/${encodeURIComponent(id)}`,
+    {},
+    "No se pudo consultar el Cierre Z.",
+  );
+}
+
 
 
 /** GET /v1/orders/businesses (the OpenAPI document only types POST today). */
@@ -1261,6 +1354,12 @@ export const shiftApi: ShiftApiAdapter = {
     }
   },
   closeShift,
+  finishShift,
+  amendShiftCount,
+  fetchPendingFinishedShift,
+  getPendingZ,
+  closeZ,
+  getZClosure,
   fetchCashiers,
   handoffShift,
   async fetchTenantFiscalProfile() {

@@ -4,14 +4,42 @@ import { ShiftHandoffDialog, type ShiftApiAdapter } from "@wearemobi/pay/shift";
 import type { CashShift, HandoffShiftResult } from "../../lib/api";
 
 const apiMock = vi.hoisted(() => ({
+  getShiftSettings: vi.fn(),
+  upsertShiftSettings: vi.fn(),
+  fetchCurrentShift: vi.fn(),
+  getCurrentShiftByPoint: vi.fn(),
+  fetchShiftReport: vi.fn(),
+  openShift: vi.fn(),
+  recordShiftMovement: vi.fn(),
+  closeShift: vi.fn(),
+  finishShift: vi.fn(),
+  amendShiftCount: vi.fn(),
+  fetchPendingFinishedShift: vi.fn(),
+  getPendingZ: vi.fn(),
+  closeZ: vi.fn(),
+  getZClosure: vi.fn(),
   fetchCashiers: vi.fn(),
   handoffShift: vi.fn(),
 }));
 
-const api = {
+const api: ShiftApiAdapter = {
+  getShiftSettings: apiMock.getShiftSettings,
+  upsertShiftSettings: apiMock.upsertShiftSettings,
+  fetchCurrentShift: apiMock.fetchCurrentShift,
+  getCurrentShiftByPoint: apiMock.getCurrentShiftByPoint,
+  fetchShiftReport: apiMock.fetchShiftReport,
+  openShift: apiMock.openShift,
+  recordShiftMovement: apiMock.recordShiftMovement,
+  closeShift: apiMock.closeShift,
+  finishShift: apiMock.finishShift,
+  amendShiftCount: apiMock.amendShiftCount,
+  fetchPendingFinishedShift: apiMock.fetchPendingFinishedShift,
+  getPendingZ: apiMock.getPendingZ,
+  closeZ: apiMock.closeZ,
+  getZClosure: apiMock.getZClosure,
   fetchCashiers: apiMock.fetchCashiers,
   handoffShift: apiMock.handoffShift,
-} as unknown as ShiftApiAdapter;
+};
 
 const activeShift: CashShift = {
   id: "shift-1",

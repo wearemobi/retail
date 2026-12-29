@@ -24,8 +24,8 @@ importers:
         specifier: ^0.1.0
         version: 0.1.0
       '@wearemobi/pay':
-        specifier: ^0.3.2
-        version: 0.3.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.4.0
+        version: 0.4.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wearemobi/satellite':
         specifier: ^0.2.0
         version: 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -908,8 +908,8 @@ packages:
   '@wearemobi/money@0.1.0':
     resolution: {integrity: sha512-NsTjICFpdoOYZbfJGvMQLu/54Ve4StKQM8R2m2WdZ8Ab8zGdfbuZvvPT/VFiljZzhKAfy6YIEIbQMQyy74OWNw==, tarball: https://npm.pkg.github.com/download/@wearemobi/money/0.1.0/e9459f5f598f2e084225c9f6b096281172813022}
 
-  '@wearemobi/pay@0.3.2':
-    resolution: {integrity: sha512-z6FVcOzVHzdUAkVYYJ5BK7SniOiEXuK6tmb0AGwgZzV54zbhIJsMS6G9Z29Fh9AdvNGX6yq5esPyvt40nUHOeQ==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.3.2/20458a0f4945eaa69706556009505b2a5826bf15}
+  '@wearemobi/pay@0.4.0':
+    resolution: {integrity: sha512-oInWdMHHe/+yAkPiXgMLkkgTR2NQC93/Ht7B4vktkwGFOCcQ7JdKOD71ANVXgp0pjRmpAs21KHh8kWFhEsd84A==, tarball: https://npm.pkg.github.com/download/@wearemobi/pay/0.4.0/6222a0d207b28f65ae6a410defaff37dea47e396}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2333,7 +2333,7 @@ snapshots:
 
   '@wearemobi/money@0.1.0': {}
 
-  '@wearemobi/pay@0.3.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@wearemobi/pay@0.4.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@wearemobi/money': 0.1.0
       '@wearemobi/ui': 0.2.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
