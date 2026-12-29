@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle, Button } from "@wearemobi/ui";
 import { PaymentForm } from "@wearemobi/pay/ui";
 import type {
   CustomerOption,
+  DocumentType,
   PaymentMethod,
   PaymentSubmission,
 } from "@wearemobi/pay";
@@ -45,8 +46,6 @@ import {
   formatReceiptIssuedAt,
   type ThermalPaperWidth,
 } from "@wearemobi/pay/print";
-
-type DocumentType = "01" | "03";
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: "Efectivo",
@@ -236,7 +235,8 @@ export default function CheckoutDialog({
         total: params.total,
         customerName: params.customerName,
         customerTaxId: params.customerTaxId,
-        documentType,
+        // The NONE document type is already preserved in `payload.document_type`.
+        documentType: documentType === "NONE" ? undefined : documentType,
         paymentLabel,
         receiptItems: params.receiptItems,
         createdAt: new Date().toISOString(),
@@ -433,9 +433,11 @@ export default function CheckoutDialog({
   }
 
   const receiptStatusLabel = success
-    ? success.contingency || success.mhStatus === "PENDING"
-      ? "Pendiente"
-      : formatMhStatus(success.mhStatus) ?? "Timbrado"
+    ? success.documentType === "NONE"
+      ? "Pendiente de DTE"
+      : success.contingency || success.mhStatus === "PENDING"
+        ? "Pendiente"
+        : formatMhStatus(success.mhStatus) ?? "Timbrado"
     : null;
   const receiptIssuedAt = success
     ? formatReceiptIssuedAt(success.issuedAt) ?? success.issuedAt
@@ -589,7 +591,11 @@ export default function CheckoutDialog({
                     <div className="flex flex-col gap-0.5">
                       <h3 className="text-sm font-semibold">Comprobante</h3>
                       <p className="text-xs text-muted-foreground">
-                        {success.documentType === "03" ? "Crédito Fiscal" : "Consumidor Final"}
+                        {success.documentType === "03"
+                          ? "Crédito Fiscal"
+                          : success.documentType === "NONE"
+                            ? "Ticket interno · Sin DTE"
+                            : "Consumidor Final"}
                       </p>
                     </div>
                     <span
@@ -650,6 +656,7 @@ export default function CheckoutDialog({
               <PaymentForm
                 totalScaled={payableTotal}
                 showDocumentType
+                showSkipDte={Boolean(fiscalProfile?.allowDeferredDte)}
                 onSearchCustomers={searchCustomers}
                 onConfirm={handleConfirm}
                 onCancel={onClose}

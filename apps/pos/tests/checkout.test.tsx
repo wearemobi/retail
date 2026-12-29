@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { submitCheckout, fetchCustomers } from "../src/lib/api";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fetchCustomers,
+  fetchTenantFiscalProfile,
+  submitCheckout,
+  submitOrderCheckout,
+  type Order,
+  type OrderItem,
+  type TenantFiscalProfile,
+} from "../src/lib/api";
 import type { CartItem } from "../src/store/cart.store";
 import CheckoutDialog from "../src/components/pos/CheckoutDialog";
 
@@ -12,6 +20,7 @@ vi.mock("../src/lib/api", () => ({
   newOrderIdempotencyKey: () => "idem-test",
   isApiNetworkError: () => false,
   submitCheckout: vi.fn(),
+  submitOrderCheckout: vi.fn(),
   fetchCustomers: vi.fn(),
 }));
 vi.mock("../src/lib/offlineStore", () => ({
@@ -34,7 +43,10 @@ const total = 30000;
 
 beforeEach(() => {
   vi.mocked(submitCheckout).mockReset();
+  vi.mocked(submitOrderCheckout).mockReset();
   vi.mocked(fetchCustomers).mockReset();
+  vi.mocked(fetchTenantFiscalProfile).mockReset();
+  vi.mocked(fetchTenantFiscalProfile).mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -178,5 +190,165 @@ describe("CheckoutDialog — SPEC-WRTL16 sub-cent rounding", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
     expect(onCompleted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CheckoutDialog — SPEC-WRTL30 deferred DTE", () => {
+  const order: Order = {
+    id: "ord-wa-9",
+    display_id: "#ORD-109",
+    customer_name: "Carlos Ruiz",
+    total_amount: 452000,
+    order_type: "TAKEAWAY",
+    source_channel: "WHATSAPP",
+    payment_status: "UNPAID",
+    status: "CONFIRMED",
+    business_id: "b1",
+  };
+
+  const orderItems: OrderItem[] = [
+    {
+      sku: "SKU-1",
+      name: "Camiseta",
+      quantity: 10000,
+      unit_price: 300000,
+      line_total: 300000,
+    },
+    {
+      sku: "SKU-2",
+      name: "Servicio de impresión",
+      quantity: 10000,
+      unit_price: 152000,
+      line_total: 152000,
+    },
+  ];
+
+  it("submits a POS sale with document_type NONE and prints an internal ticket without DTE fields", async () => {
+    vi.mocked(fetchTenantFiscalProfile).mockResolvedValue({
+      countryCode: "SV",
+      tradeName: "Mobi Retail",
+      allowDeferredDte: true,
+    });
+    vi.mocked(submitCheckout).mockResolvedValue({
+      order_id: "ord-none-1",
+      folio_number: 301,
+      total_paid: 30000,
+      status: "COMPLETED",
+    } as never);
+
+    const onCompleted = vi.fn();
+    render(
+      <CheckoutDialog
+        open
+        items={items}
+        total={total}
+        onClose={vi.fn()}
+        onCompleted={onCompleted}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Sin DTE · Ticket/ }));
+    expect(screen.getByRole("button", { name: /Confirmar Cobro/ })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Cobro/ }));
+
+    await waitFor(() => expect(submitCheckout).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(submitCheckout).mock.calls[0][0]).toMatchObject({
+      emission_point: "M001",
+      payment_method: "01",
+      document_type: "NONE",
+      currency: "USD",
+    });
+
+    await screen.findByText("Venta procesada");
+    expect(screen.getByTestId("receipt-status")).toHaveTextContent("Pendiente de DTE");
+    expect(screen.getByText("Ticket interno · Sin DTE")).toBeInTheDocument();
+    expect(screen.queryByText("Número de Control")).not.toBeInTheDocument();
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Imprimir Ticket/i }));
+    expect(
+      await screen.findByText(/Ticket Interno · Sin DTE \(No Fiscal\)/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Documento interno · Pendiente de DTE/),
+    ).toBeInTheDocument();
+  });
+
+  it("submits an order checkout with document_type NONE and shows the pending DTE badge", async () => {
+    vi.mocked(fetchTenantFiscalProfile).mockResolvedValue({
+      countryCode: "SV",
+      tradeName: "Mobi Retail",
+      allowDeferredDte: true,
+    });
+    vi.mocked(submitOrderCheckout).mockResolvedValue({
+      order_id: "ord-wa-9",
+      display_id: "#ORD-109",
+      status: "COMPLETED",
+      total_amount: "45.2000",
+      total_paid: "45.2000",
+      change_amount: "0.0000",
+      folio_number: 109,
+    } as never);
+
+    const onCompleted = vi.fn();
+    render(
+      <CheckoutDialog
+        open
+        items={[]}
+        total={0}
+        activeOrder={order}
+        orderItems={orderItems}
+        onClose={vi.fn()}
+        onCompleted={onCompleted}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Sin DTE · Ticket/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Cobro/ }));
+
+    await waitFor(() => expect(submitOrderCheckout).toHaveBeenCalledTimes(1));
+    const [orderId, payload, idempotencyKey] = vi.mocked(submitOrderCheckout).mock.calls[0];
+    expect(orderId).toBe("ord-wa-9");
+    expect(idempotencyKey).toBe("idem-test");
+    expect(payload).toMatchObject({
+      document_type: "NONE",
+      emission_point: "M001",
+    });
+
+    await screen.findByText("Orden liquidada");
+    expect(screen.getByTestId("receipt-status")).toHaveTextContent("Pendiente de DTE");
+    expect(screen.getByText("Ticket interno · Sin DTE")).toBeInTheDocument();
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Sin DTE when allowDeferredDte is false", async () => {
+    let resolveProfile!: (profile: TenantFiscalProfile | null) => void;
+    vi.mocked(fetchTenantFiscalProfile).mockImplementation(
+      () =>
+        new Promise<TenantFiscalProfile | null>((resolve) => {
+          resolveProfile = resolve;
+        }),
+    );
+
+    render(
+      <CheckoutDialog
+        open
+        items={items}
+        total={total}
+        onClose={vi.fn()}
+        onCompleted={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      resolveProfile({ countryCode: "SV", allowDeferredDte: false });
+    });
+
+    expect(
+      screen.queryByRole("button", { name: /Sin DTE · Ticket/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /01 · Consumidor Final/ }),
+    ).toBeInTheDocument();
   });
 });
